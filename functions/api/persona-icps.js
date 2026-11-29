@@ -4,6 +4,7 @@ import { validatePersonaIcps } from '../_lib/persona-icps.js'
 
 const ORIGIN = 'https://pkzeeqehwmtnqxdpdesl.supabase.co'
 const KEY = 'persona_icp_templates'
+const SESSION_MAX_AGE = 30 * 86400000
 const enc = encodeURIComponent
 const json = (o,s=200) => new Response(JSON.stringify(o),{status:s,headers:{'Content-Type':'application/json','Cache-Control':'no-store'}})
 async function read(env, path, opt = {}) {
@@ -24,10 +25,11 @@ export async function onRequest({request,env}) {
   try {
     const jwt = /(?:^|;\s*)radar_session=([^;]+)/.exec(request.headers.get('Cookie') || '')?.[1]
     const session = jwt ? await verify(jwt,env.SESSION_SECRET) : null
-    if (!session?.sub) return fail('Sign in to Radar',401)
+    const age = Date.now() - session?.iat
+    if (!session?.sub || !Number.isFinite(age) || age < -60000 || age > SESSION_MAX_AGE) return fail('Sign in to Radar',401)
     const filter = session.owner_key ? 'owner_key=eq.'+enc(session.owner_key) : 'linkedin_sub=eq.'+enc(session.sub)
     const [user] = await read(env, 'users?'+filter+'&select=owner_key,status&limit=1')
-    if (!user?.owner_key || ['pending','suspended'].includes(user.status)) return fail('Account unavailable',403)
+    if (!user?.owner_key || user.status !== 'active') return fail('Account unavailable',403)
     const owner = user.owner_key
     const getConfig = k => read(env,'config?owner_key=eq.'+enc(owner)+'&key=eq.'+enc(k)+'&select=value&limit=1')
     let canEdit = true
