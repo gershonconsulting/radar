@@ -1025,6 +1025,14 @@ input:focus, select:focus{ outline:none; box-shadow:0 0 0 2px #bfdbfe; }
         </div>
         <button class="btn-save" onclick="saveIcpTemplate()">Save ICP search</button>
         <div id="icpTemplateStatus" style="margin-top:8px;font-size:0.85rem"></div>
+        <details id="personaIcpSettings" style="margin-top:16px">
+          <summary>Saved persona searches (preview)</summary>
+          <p>Save up to eight named Sales Navigator searches. This does not change collection or outreach; the active search above still applies.</p>
+          <label for="personaIcpDrafts">One persona per line: Name | Sales Navigator URL</label>
+          <textarea id="personaIcpDrafts" rows="4" maxlength="70000" style="width:100%;box-sizing:border-box" readonly></textarea>
+          <button type="button" class="btn-save" data-save disabled>Save persona searches</button>
+          <div role="status" style="margin-top:8px"></div>
+        </details>
       </div>
       <div class="settings-card">
         <h2>Sales Navigator lists <span style="color:#b45309;font-weight:600;font-size:0.8rem">required</span></h2>
@@ -4178,5 +4186,6 @@ async function initAuth(){
 }
 initAuth();
 </script>
+<script src="/persona-icps.js" defer></script>
 </body>
 </html>
