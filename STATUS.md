@@ -6,6 +6,7 @@ Deploy route: Cloudflare Pages project "gershon-radar", Git-connected - merge to
 (branch previews at <branch>.gershon-radar.pages.dev). Supabase edge functions deploy separately (Ariel).
 
 ## Done
+- ❌ 2026-12-01 nightly: v1.27.4 (#61, a960ec3) did not deploy - Cloudflare Pages check failed in <1 s with no repo cause (tests pass, no build step); this line is a harmless redeploy trigger.
 - ✅ Team layout cleanup (source branch fix/team-settings-layout): replaced the horizontally scrolling member table with responsive member cards; grouped identity, access and actions; simplified invite fields and moved role explanations into an expandable section. No access rules or invitation delivery changes.
 - ✅ daily-report v10.1 (2026-11-27, branch nightly/2026-11-27-radar-daily-v10): live v10 (bridge invitations + Chrome extension activity sections, invite count in subject; deployed 11-27 00:03 UTC from a chat, was not in the repo) + v9.5 dead-bridge calibration. Repo = live. ❌ radar_ext_activity SQL fn exists only in the DB (no migration); v10 links radar.gershoncrm.com (repo elsewhere: radar.gershon.ai)
 - ✅ daily-report v9.5 (2026-11-27, branch nightly/2026-11-27-radar-verdict): the all-time dead-bridge count (107, mostly non-1st-degree bridges the extension skips) no longer makes every report "needs attention"; listed as a standing item. 429/401 still amber and named in the subject. ❌ live only after a Supabase redeploy of daily-report (verify_jwt OFF)
