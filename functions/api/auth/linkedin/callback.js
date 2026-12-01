@@ -78,6 +78,24 @@ async function ownerFromSub(sub) {
 
 const enc = encodeURIComponent;
 
+// Owner_key of a pre-users-table account this email used to sign in to (own login, not team
+// access), that holds sources and has no users row. Null when there is none.
+async function findLegacyOwner(env, email) {
+  const logs = await sb(env, `activity_log?action=eq.login&detail->>email=eq.${enc(email)}&select=owner_key,detail&order=at.desc&limit=200`);
+  const seen = [];
+  for (const l of logs || []) {
+    if (!l || !l.owner_key || (l.detail && l.detail.team_role)) continue;
+    if (!seen.includes(l.owner_key)) seen.push(l.owner_key);
+  }
+  for (const ok of seen) {
+    const u = await sb(env, `users?owner_key=eq.${enc(ok)}&select=id&limit=1`);
+    if (u && u.length) continue;
+    const s = await sb(env, `sources?owner_key=eq.${enc(ok)}&select=name&limit=1`);
+    if (s && s.length) return ok;
+  }
+  return null;
+}
+
 // Find (and claim) the users row for this LinkedIn identity. Returns { user } or null when unknown.
 async function resolveUser(env, who) {
   // 1. Exact match on linkedin_sub (returning user).
@@ -95,6 +113,25 @@ async function resolveUser(env, who) {
         body: JSON.stringify({ linkedin_sub: who.sub, display_name: rows[0].display_name || who.name || null })
       });
       return { user: (claimed && claimed[0]) || rows[0] };
+    }
+  }
+
+  // 2b. Legacy account recovery (2026-11-30): client accounts created before the users table
+  //     (Meteor, Amphasys, Enzymicals, ...) have data but no users row. Without this, their
+  //     first LinkedIn sign-in created a NEW empty account and the client "lost" everything.
+  //     Find the owner_key this verified email signed in to before (own logins only, not team
+  //     access), that has sources and no users row yet, and attach the person to it.
+  if (email && who.email_verified !== false) {
+    const legacy = await findLegacyOwner(env, email);
+    if (legacy) {
+      const created = await sb(env, 'users', {
+        method: 'POST',
+        body: JSON.stringify({
+          owner_key: legacy, email, display_name: who.name || null,
+          linkedin_sub: who.sub, status: 'active', is_admin: false
+        })
+      });
+      return { user: created && created[0] };
     }
   }
 
