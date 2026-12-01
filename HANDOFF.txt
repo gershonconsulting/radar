@@ -46,6 +46,14 @@ Default branch: main
 
 3. RECENTLY DONE  [DONE]
 ----------------------------------------------------------------
+- 2026-12-01 nightly: draft PR #42 (T0.1-T0.5, Olivier "All 16") rebuilt on current main (branch nightly/2026-12-01-radar-42-rebuilt):
+  ✅ app 1.28.0: VERSIONS.md, CONTRIBUTING.md, PRIORITY0-REVIEW.md, privacy page data destinations.
+  ✅ ext source 1.19.1: collection consent gate (popup disclosure, fail-closed) + tabs / Radar host permissions removed; tests/consent.test.js.
+  ✅ Kept: the extension ZIPs (site install links), this file, ARIEL-HANDOFF.md, supabase/HANDOFF.txt. #42 closed as superseded.
+  ❌ ext 1.19.1 NOT released (LATEST_EXT 1.19.0): release pauses collection on each desktop until Accept is clicked in the popup -
+     Ariel: zip into app/ + LATEST_EXT; Charles: Chrome Web Store upload. Live Chrome check of reduced permissions needed.
+  ❌ ZIPs -> GitHub Releases (Ariel), then remove from git (T0.2).
+  ❌ CI workflow priority-0-checks.yml not added (connector 403 on .github/workflows) - Ariel.
 - 2026-11-30 nightly report@ audit (tests = node --experimental-strip-types --test tests/*.mjs tests/*.js; plain node --test tests/ is wrong):
   ✅ daily-report v10.3 + app 1.27.5: neutral "Hello team" greeting naming the account when the report goes to report@ (not the
      account's own email); per-account-per-day Resend Idempotency-Key radar-daily-report/<owner>/<day>; same-name accounts shown
