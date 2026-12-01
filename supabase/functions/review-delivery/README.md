@@ -1,0 +1,15 @@
+# Radar internal report delivery — inactive until deliberately cut over
+
+The pilot sends to `olivier@gershonconsulting.com` only. It never consumes addresses or routes from account records, query strings or JSON. Daily generates an individual report per in-scope registered account; weekly generates one master. Data scope and delivery coverage limitations are deliberately the same as in the report preview.
+
+## Staging and activation gates
+1. Land and validate the read-only review-report preview first using staging or authorized read-only Radar data. Keep Supabase platform JWT verification enabled on both functions, in addition to the separate review and delivery secrets. Verify coverage with browser-only/no-user-row owners before changing the definition of included accounts.
+2. Apply the additive ledger migration in staging with delivery disabled. Check that anon/authenticated cannot read or call it, service role can claim, and concurrent claims have exactly one winner. Verify a partial provider outcome holds the claim. No scheduler or production secrets are provisioned by this branch.
+3. Test a controlled function invocation against a mail sink/provider stub, not real clients. An authorized project operator must provision a new dedicated 32+ character delivery secret separately from the preview secret and authorized send access. Do not place secrets in source, query strings, chat or logs. Keep `RADAR_REVIEW_DELIVERY_ENABLED` unset until Olivier approves the recipients/coverage and the operator coordinates cutover.
+4. Schedule only after the old route is intentionally reconciled. Recommended local schedule: daily 07:00 America/New_York and master Mondays 07:30 America/New_York, using a timezone-aware scheduler or managed DST-safe conversion. Authenticated POST JSON is only `{"mode":"daily"}` or `{"mode":"weekly"}`; no date or recipient override. Weekly always selects the last fully completed ET week, and the DB independently refuses an unfinished period.
+5. Observe one account and one weekly master in staging; then validate receipt in the internal mailbox once enabled and check the ledger. The existing daily-report cron, keys and destinations are not modified by this branch.
+
+## At-most-once automatic delivery
+A durable primary key reserves each report (for a daily account or weekly master) before any provider side effect. The slot is never expired or re-claimed automatically. Resend retries for the same logical email use a stable idempotency key. If the network loses the claim, provider acknowledgement or final ledger update, later invocations skip rather than risk duplicating. Inspect claimed rows with no finish time and held rows against provider activity and the internal inbox before any manually authorized recovery; do not blindly delete the slot. A provider acceptance ID is recorded separately from mailbox receipt. Failures fetching source data create no delivery claim.
+
+Run `node --test tests/review-report.test.mjs tests/review-delivery.test.mjs`. All side effects in tests are fixture-only. The fixture tests exercise the application protocol; PostgreSQL policy and concurrency still need a staging check.
