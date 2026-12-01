@@ -1,3 +1,4 @@
+import { gaSubject, clientOf, personOf } from '../_shared/ga-subject.js';
 // Report evidence and presentation only. No outreach, bridge mutations, or automatic disablement.
 const ZONE = 'America/New_York';
 const labeler = new Intl.DateTimeFormat('en-CA', { timeZone: ZONE, year: 'numeric', month: '2-digit', day: '2-digit' });
@@ -119,7 +120,9 @@ export function renderReport(mode: 'daily' | 'weekly', accounts: Account[], days
       '. Unattributed or ambiguous: ' + unattributed + '.</p>';
   }).join('');
   const coverage = mode === 'weekly' ? '<p style="font-size:13px;color:#475569">Coverage: registered active/admin accounts only; browser activity not linked to a registered account is not included.</p>' : '';
-  const subject = mode === 'daily' ? 'GC Radar — ' + accounts[0].label + ' — daily review — ' + period : 'GC Radar — all accounts — weekly review — ' + period;
+  const subject = mode === 'daily'
+    ? gaSubject('Radar', clientOf(accounts[0].label, accounts[0].owner), 'Daily review ' + period, [personOf(accounts[0].label)])
+    : gaSubject('Radar', 'All clients', 'Weekly review ' + period, [accounts.length + ' accounts']);
   const html = '<!doctype html><html lang="en"><head><meta name="viewport" content="width=device-width, initial-scale=1"></head><body style="margin:0;color:#12211d;font-family:Arial,sans-serif"><div style="max-width:600px;margin:auto;padding:12px;overflow-wrap:anywhere;line-height:1.45"><h1 style="font-size:22px;margin:12px 0">Radar ' + (mode === 'daily' ? 'Daily Review' : 'Weekly Master') + '</h1><p>' + esc(period) + ' · New York time</p>' +
     heading('Account totals') + coverage + overview + heading('New prospects · 7-day trend') + graph(graphRows) +
     sections + '<p style="font-size:12px;color:#475569">New counts use first-seen dates. Writes include updates. A/B uses the current stored grade and bridge attribution uses the current recorded name; neither proves historical attribution or every persona matched. A zero contribution is not a completed bridge trial.</p></div></body></html>';

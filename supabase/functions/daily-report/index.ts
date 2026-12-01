@@ -27,8 +27,9 @@
 //      empty duplicate key while the 903 prospects sat under the other one. Routing and the number of
 //      reports per account are unchanged (Olivier's decision, v10.2).
 import { sendResend } from '../_shared/resend.ts';
+import { gaSubject, clientOf, personOf } from '../_shared/ga-subject.js';
 
-const REPORT_VERSION = 'v10.3';
+const REPORT_VERSION = 'v10.5';
 const SB_URL = Deno.env.get('SUPABASE_URL')!;
 const SB_KEY = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!;
 const CRON_SECRET = 'radar_7Kq3mZ9pX2vL8nT';
@@ -780,19 +781,22 @@ Deno.serve(async (req: Request): Promise<Response> => {
       const to = toOverride || cfg.report_email || r.email;
       const html = buildHtml(r.display_name || '', s, dayYmd, job, ext, browsers, prevRef, fleet, issues, r.owner_key, act, greetingLine(r.display_name || '', to, r.email));
 
-      const tag = (browsers && browsers.level === 'critical' && job.level !== 'critical')
-        ? ' — ⚠️ OUTDATED BROWSER'
-        : job.level === 'critical'
-        ? ((+s.runs || 0) === 0 ? ' — ⚠️ DID NOT RUN' : ' — ⚠️ COLLECTION FAILED')
-        : weekend && (+s.runs || 0) === 0 && !fleet.some(o => o.collected) && (+s.new_targets || 0) === 0
-        ? ' — weekend, no run (by design)'
-        : (+s.runs || 0) === 0 && fleet.some(o => o.collected)
-        ? ` — this account did not run (other accounts +${fleet.reduce((a, o) => a + o.newTargets, 0)} new)`
-        : ((+s.new_targets || 0) > 0 ? ` — +${s.new_targets} new prospects${capReached(+s.new_targets || 0, cap) ? ' (daily cap reached)' : ''}${issues.length ? ` · needs attention: ${issues[0]}${issues.length > 1 ? ` (+${issues.length - 1} more)` : ''}` : ''}` : ' — no new prospects');
-      const inv = fleet.length > 1 ? fleet.reduce((x, o) => x + (o.invites || 0), 0) : (+act.invites_sent || 0);
-      // v10.2 (2026-11-30) — Olivier chose "a": one report per account, account name in the subject.
+      // 2026-12-01 — Olivier's subject standard: TOOL by Gershon.AI - CLIENT - What - Major elements.
+      const runs0 = (+s.runs || 0) === 0;
+      const els: string[] = [];
+      if (browsers && browsers.level === 'critical' && job.level !== 'critical') els.push('⚠ outdated browser');
+      else if (job.level === 'critical') els.push(runs0 ? '⚠ did not run' : '⚠ collection failed');
+      else if (weekend && runs0 && !fleet.some(o => o.collected) && (+s.new_targets || 0) === 0) els.push('weekend, no run (by design)');
+      else if (runs0 && fleet.some(o => o.collected)) els.push(`this account did not run (other accounts +${fleet.reduce((a, o) => a + o.newTargets, 0)} new)`);
+      else if ((+s.new_targets || 0) > 0) {
+        els.push(`+${s.new_targets} new prospects${capReached(+s.new_targets || 0, cap) ? ' (daily cap reached)' : ''}`);
+        if (issues.length) els.push(`⚠ needs attention: ${issues[0]}${issues.length > 1 ? ` (+${issues.length - 1} more)` : ''}`);
+      } else els.push('no new prospects');
+      // v10.4 (2026-12-01): the subject counts THIS account's invites only (was the fleet total on every account's report).
+      const inv = +act.invites_sent || 0;
+      if (inv) els.push(`${inv} bridge invite(s)`);
       const acct = String(r.display_name || r.owner_key || '').trim();
-      const subject = `Radar Report${acct ? ` — ${acct}` : ''} — ${shortDate(dayYmd)}${tag}${inv ? ` · ${inv} bridge invite(s)` : ''}`;
+      const subject = gaSubject('Radar', clientOf(acct, r.email, r.owner_key), `Daily report ${shortDate(dayYmd)}`, [personOf(acct), ...els]);
 
       if (dry) { preview = html; previewSubject = subject; sent.push(`${to} (dry)`); continue; }
 

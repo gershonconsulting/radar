@@ -80,7 +80,8 @@ export function summarize(rows, date) {
 const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 
 export function subject(s) {
-  return `[22] Radar EOD — ${s.total} new prospects — ${s.date}`;
+  // 2026-12-01 subject standard: TOOL by Gershon.AI - CLIENT - What - Major elements (task #22 in the footer).
+  return [`Radar by Gershon.AI`, `All clients`, `End-of-day report ${s.date}`, [`${s.total} new prospects`, s.noUrlFlag ? '⚠ 0 with a LinkedIn URL' : ''].filter(Boolean).join(' · ')].join(' - ');
 }
 
 export function renderText(s, runDaily) {

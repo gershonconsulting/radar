@@ -17,6 +17,8 @@
 //  Friday-evening capture -> Monday 06:00 UTC check = ~7 working hours = healthy (it fired on 11-16).
 //  A weekday gap of more than 36 working hours still alerts. ?dry=1 (or {dry:true}) reports what it
 //  would send without sending email or writing health_alert_at; dry runs accept ?now=ISO to simulate a clock.
+// 2026-12-01: subject standard (TOOL by Gershon.AI - CLIENT - What - Major elements).
+import { gaSubject, clientOf, personOf } from '../_shared/ga-subject.js';
 const SB_URL = Deno.env.get('SUPABASE_URL')!;
 const SB_KEY = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!;
 const CRON_SECRET = 'radar_7Kq3mZ9pX2vL8nT';
@@ -83,7 +85,7 @@ Deno.serve(async (req)=>{
     const lastTxt=last?new Date(last).toISOString().slice(0,10):'never';
     const to=(await alertEmailFor(own))||u.email;
     if(dry){would.push({to,last:lastTxt,working_hours:hrs===Infinity?null:Math.round(hrs*10)/10});continue;}
-    try{await send(resendKey!,to,'⚠️ Radar has stopped collecting — check your Chrome extension',alertHtml(u.display_name||'',daysTxt,lastTxt));await setAlertAt(own,new Date().toISOString());sent.push(to);}catch(e){errors.push({email:to,error:String(e)});}
+    try{await send(resendKey!,to,gaSubject('Radar',clientOf(u.display_name,u.email,own),'Collection stopped',[personOf(u.display_name||u.email),`⚠ nothing collected ${daysTxt}`,'check Chrome extension']),alertHtml(u.display_name||'',daysTxt,lastTxt));await setAlertAt(own,new Date().toISOString());sent.push(to);}catch(e){errors.push({email:to,error:String(e)});}
   }
   return json({ok:true,version:'v4-working-hours',dry,now:new Date(now).toISOString(),checked:users.length,sent:sent.length,recipients:sent,would_send:dry?would:undefined,skipped,errors});
 });
