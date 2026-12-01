@@ -12,7 +12,7 @@ Repository source versions, re-inspected on 2026-12-01 (rebuilt from PR #42 on t
 | Supabase daily-report | v10.3 | `REPORT_VERSION` in `supabase/functions/daily-report/index.ts` |
 | Supabase health-check | v4-working-hours | Response `version` in `supabase/functions/health-check/index.ts` |
 | Supabase monthly-report | v1 | Source header in `supabase/functions/monthly-report/index.ts`; required `report.js` is absent from this repo |
-| Supabase li-health, review-report | unversioned | Source in `supabase/functions/`; record the deploy commit |
+| Supabase li-health, review-report, review-delivery | unversioned | Source in `supabase/functions/`; record the deploy commit (review-report + review-delivery: 6193eea, Supabase version 1, 2026-12-01) |
 | Legacy Apps Script | Git commit of `google-apps-script/` | No independent version declaration; separate deployment |
 
 The extension source and the published download marker describe different states deliberately: never advertise an unpublished build. Historical versions belong in changelogs (STATUS.md "Done", `salesnav-radar-extension/CHANGELOG.md`, PRIORITY0-REVIEW.md for 1.19.1), not here. ZIP filenames are release artifacts, never version authorities.
