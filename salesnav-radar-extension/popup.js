@@ -75,4 +75,24 @@ document.getElementById("sync-now").addEventListener("click", function (e) {
   });
 });
 
-renderLog();
+// 1.19.1: collection disclosure. Sync Now stays disabled until the user accepts.
+const consentDialog = document.getElementById('consent');
+consentDialog.addEventListener('cancel', event => event.preventDefault());
+function enableCollection() {
+  document.getElementById('sync-now').disabled = false;
+  if (consentDialog.open) consentDialog.close();
+  renderLog();
+}
+document.getElementById('accept-consent').addEventListener('click', () => {
+  chrome.runtime.sendMessage({ action: 'acceptConsent' }, response => {
+    if (chrome.runtime.lastError || !response || !response.ok) {
+      document.getElementById('consent-error').textContent = 'Could not save consent. Please try again.';
+      return;
+    }
+    enableCollection();
+  });
+});
+RadarConsent.accepted().then(accepted => {
+  if (accepted) enableCollection();
+  else { renderLog(); consentDialog.showModal(); }
+});
