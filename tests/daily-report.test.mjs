@@ -1,4 +1,4 @@
-// tests/daily-report.test.mjs - checks daily-report v10.2 (Supabase edge function) and the Pages pieces it reads.
+// tests/daily-report.test.mjs - checks daily-report v10.3 (Supabase edge function) and the Pages pieces it reads.
 // Run: node --experimental-strip-types tests/daily-report.test.mjs   (Node 22+; no network, no Supabase, no email)
 // Deno and fetch are stubbed; the handler is called with ?dry=1, which returns the HTML + X-Report-Subject.
 import assert from 'node:assert/strict';
@@ -41,10 +41,14 @@ globalThis.fetch = async (url, opts = {}) => {
     if (S.siteExt === null) throw new Error('network down');
     return ok({ platform: 'radar', version: '1.18.12', latest_ext: S.siteExt, status: 'green' });
   }
-  if (u.includes('api.resend.com')) throw new Error('dry run must not send email');
+  if (u.includes('api.resend.com')) {
+    if (!S.resend) throw new Error('dry run must not send email');
+    return S.resend(opts);   // v10.3: non-dry cases record the Idempotency-Key
+  }
   assert.ok(u.startsWith('https://sb.test/rest/v1/'), 'unexpected fetch ' + u);
   const p = u.slice('https://sb.test/rest/v1/'.length);
-  if (p.startsWith('users?')) return ok([{ owner_key: OWNER, email: 'report@example.test', display_name: 'Olivier Attia', is_admin: true, status: 'active' }]);
+  if (p.startsWith('users?')) return ok(S.users || [{ owner_key: OWNER, email: 'report@example.test', display_name: 'Olivier Attia', is_admin: true, status: 'active' }]);
+  if (p === 'config') return ok(null);   // markSentDay (best-effort)
   if (p.startsWith('config?select=owner_key,key,value')) return ok(Object.entries(S.cfg).map(([key, value]) => ({ owner_key: OWNER, key, value })));
   if (p.startsWith('config?')) return ok([]);
   if (p.startsWith('activity_log?select=log:')) return ok(S.logRows || []);   // v9.5 case 12: the day's raw log
@@ -92,7 +96,8 @@ assert.equal(r.subject, 'Radar Report — Olivier Attia — November 13, 2026 �
 assert.match(r.html, /That is the daily cap: the extension takes at most 20 new prospects a day/);
 assert.match(r.html, /Chrome extension up to date \(v1\.17\.2\)/);
 assert.doesNotMatch(r.html, /ahead of the published/);
-assert.match(r.html, /daily-report v10\.2/);
+assert.match(r.html, /daily-report v10\.3/);
+assert.match(r.html, /Hi Olivier Attia, here is what Radar did yesterday\./, 'own mailbox: personal greeting');
 assert.match(r.html, /radar\.gershoncrm\.com/);
 assert.match(r.html, /New to Radar \(first seen\)/);
 console.log('case 1:', r.subject);
@@ -238,4 +243,50 @@ const out = await (await mw.onRequest({
 assert.match(out, new RegExp(`LATEST_EXT_VERSION = '${ver.LATEST_EXT.replace(/\./g, '\\.')}'`));
 assert.ok(out.includes(`/radar-extension-v${ver.LATEST_EXT}.zip`));
 
-console.log('daily-report v10.2 + /api/health latest_ext: all assertions passed');
+// ---- 17. v10.3 (a): the 11-29 report for Markus went to report@ and said "Hi Markus Bernasconi" ----
+assert.equal(mod.greetingLine('Markus Bernasconi', 'report@gershonconsulting.com', 'markus@example.test'),
+  'Hello team, here is what Radar did yesterday for the account <b>Markus Bernasconi</b>.');
+assert.equal(mod.greetingLine('Markus Bernasconi', 'Markus@Example.test ', 'markus@example.test'), 'Hi Markus Bernasconi, here is what Radar did yesterday.');
+assert.equal(mod.greetingLine('', 'report@x.test', 'a@x.test'), 'Hello team, here is what Radar did yesterday.');
+assert.equal(mod.greetingLine('<b>x', 'report@x.test', 'a@x.test'), 'Hello team, here is what Radar did yesterday for the account <b>&lt;b&gt;x</b>.', 'escaped');
+r = await run({ cfg: { ...scenario().cfg, report_email: 'report@gershonconsulting.com' } });
+assert.match(r.html, /Hello team, here is what Radar did yesterday for the account <b>Olivier Attia<\/b>\./);
+assert.doesNotMatch(r.html, /Hi Olivier Attia/);
+assert.equal(r.subject, 'Radar Report — Olivier Attia — November 13, 2026 — +20 new prospects (daily cap reached)', 'subject/routing unchanged');
+
+// ---- 18. v10.3 (c): two accounts with the same name - rows told apart, note in "Needs attention" ----
+const twins = mod.disambiguateLabels([
+  { owner_key: 'mrb4bdd3pi', label: 'Markus Bernasconi' }, { owner_key: 'HhrpkVfuao', label: 'Anne BOUGEL' }, { owner_key: 'd57Ea2HaaL', label: 'Markus Bernasconi' }]);
+assert.deepEqual(twins.map(o => o.label), ['Markus Bernasconi (key mrb4bdd3pi)', 'Anne BOUGEL', 'Markus Bernasconi (key d57Ea2HaaL)']);
+assert.match(mod.sameNameNote(twins, 'd57Ea2HaaL', 'Markus Bernasconi'), /same name \(key mrb4bdd3pi\)\. This report covers key d57Ea2HaaL only/);
+assert.equal(mod.sameNameNote(twins, 'HhrpkVfuao', 'Anne BOUGEL'), null);
+assert.equal(mod.sameNameNote([{ owner_key: 'a', label: 'Ann' }], 'a', 'Ann'), null);
+
+// ---- 19. v10.3 (b): a real send carries one Idempotency-Key per account + day; 409 = already sent, skipped ----
+async function send(over, resend) {
+  S = scenario({ ...over, resend });
+  const res = await handler(new Request(`https://fn.test/daily-report?secret=radar_7Kq3mZ9pX2vL8nT&date=${S.date}${over.qs || ''}`));
+  return res.json();
+}
+const keys = [];
+const okSend = (opts) => { keys.push(opts.headers['Idempotency-Key']); return new Response('{"id":"e1"}', { status: 200 }); };
+const two = [
+  { owner_key: OWNER, email: 'o@example.test', display_name: 'Olivier Attia', is_admin: true, status: 'active' },
+  { owner_key: 'mrb4bdd3pi', email: 'm@example.test', display_name: 'Markus Bernasconi', is_admin: false, status: 'active' },
+];
+let j = await send({ users: two, cfg: { ...scenario().cfg, resend_api_key: 'rk', report_email: 'report@gershonconsulting.com' } }, okSend);
+assert.equal(j.sent, 2, 'one report per account, routing unchanged');
+assert.deepEqual(j.recipients, ['report@gershonconsulting.com', 'report@gershonconsulting.com']);
+assert.deepEqual(keys, [`radar-daily-report/${OWNER}/2026-11-13`, 'radar-daily-report/mrb4bdd3pi/2026-11-13']);
+assert.equal(mod.reportIdempotencyKey('a', '2026-11-29'), 'radar-daily-report/a/2026-11-29');
+j = await send({ users: two.slice(0, 1), cfg: { ...scenario().cfg, resend_api_key: 'rk' } },
+  () => new Response('{"name":"invalid_idempotent_request","message":"Same idempotency key used with a different request payload."}', { status: 409 }));
+assert.equal(j.sent, 0);
+assert.deepEqual(j.errors, []);
+assert.match(j.skipped[0].reason, /already sent for 2026-11-13 \(Resend idempotency\)/);
+keys.length = 0;
+j = await send({ users: two.slice(0, 1), cfg: { ...scenario().cfg, resend_api_key: 'rk' }, qs: '&force=1' }, okSend);
+assert.equal(j.sent, 1);
+assert.doesNotMatch(keys[0], /^radar-daily-report\//, '?force=1 is a deliberate re-send: fresh key');
+
+console.log('daily-report v10.3 + /api/health latest_ext: all assertions passed');
