@@ -1,7 +1,4 @@
 // Radar — monthly-report edge function (v1, 2026-10-01)
-// 2026-10-30 (repo copy of deployed v1): sender display name "Radar" -> "GC Radar" (GC-prefix rule for
-// Gershon report emails, same as daily-report v8 / health-check in PR #14). Only the FROM line and this comment
-// differ from the live v1. ./report.js (46KB) is unchanged in the live function and is not copied here.
 // Ported from Linalysis monthly reports (linalysis/worker/monthly-report-block.js).
 // On the 1st of each month (pg_cron job `radar-monthly-report`) it reports on the PREVIOUS month:
 //   • one report per account  → the account's registered email, bcc report_email
@@ -19,7 +16,7 @@ const SB_KEY = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!;
 const CRON_SECRET = 'radar_7Kq3mZ9pX2vL8nT';
 const GLOBAL_OWNER_KEY = 'xTVW0K1qKi';
 const TZ = 'America/New_York';
-const FROM = 'GC Radar <radar@gershon.ai>';
+const FROM = 'Radar <radar@gershon.ai>';
 const USER_SENT_KEY = 'monthly_report_sent_for';
 const ESTATE_SENT_KEY = 'monthly_estate_sent_for';
 

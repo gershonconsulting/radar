@@ -1,3 +1,4 @@
+import { gaSubject, clientOf, personOf } from '../_shared/ga-subject.js';
 /**
  * li-health — the two LinkedIn safety reports, moved from Claude scheduled tasks into Radar (2026-11-24).
  *   runDaily  = task #39 "LinkedIn daily signal check (401 auto-pause)" — silent when nothing is found.
@@ -114,12 +115,12 @@ export async function runDaily(d: Deps) {
 
   // subject
   let subject: string;
-  if (!radarOk) subject = `[39] LinkedIn daily check ${date}: Radar DB unreachable — no LinkedIn signal today`;
+  if (!radarOk) subject = gaSubject('Safety', 'All clients', `LinkedIn daily check ${date}`, ['⚠ Radar DB unreachable', 'no LinkedIn signal today']);
   else if (cls.attention.length === 1 && unreachable.length === 0) {
     const a = cls.attention[0];
     const what = a.n401_36h ? `HTTP 401 from LinkedIn${paused.includes(a.account_key) ? ', auto-paused' : a.alreadyPaused ? ' (already paused)' : ''}` : a.lock ? 'lock wording in the log' : a.silent ? 'silent for 48+ working hours' : `${a.n429_24h}× HTTP 429 in 24h`;
-    subject = `[39] ${a.label} (${a.account_key}) — ${what}`;
-  } else subject = `[39] LinkedIn daily check ${date}: ${cls.attention.length + (unreachable.length ? 1 : 0)} accounts need attention`;
+    subject = gaSubject('Safety', clientOf(a.label, a.account_key), `LinkedIn daily check ${date}`, [personOf(a.label), `⚠ ${what}`]);
+  } else subject = gaSubject('Safety', 'All clients', `LinkedIn daily check ${date}`, [`⚠ ${cls.attention.length + (unreachable.length ? 1 : 0)} accounts need attention`]);
 
   const decision = (a: any) => a.n401_36h ? 'Ask the user to confirm the account is clear; keep it paused until the extension stops logging 401s, then reopen below the previous ceiling.'
     : a.lock ? 'Check the account with the user before any further automation.'
@@ -271,7 +272,7 @@ export async function runWeekly(d: Deps) {
   const reds = shown.filter((w) => w.level === 'red').length, oranges = shown.filter((w) => w.level === 'orange').length;
   const topFact = (shown[0]?.text || 'no warnings this week').replace(/[.:].*$/, '').split(/\s+/).slice(0, 8).join(' ');
   const arrow = estateTrend.startsWith('▲') ? '▲' : estateTrend.startsWith('▼') ? '▼' : '=';
-  const subject = `${subjectMark(shown)} [11] LinkedIn Safety ${monD(nowMs)}: grade ${estate.letter} (${estate.score ?? '?'}) ${arrow} · ${reds} red, ${oranges} orange · ${topFact}`;
+  const subject = gaSubject('Safety', 'All clients', `LinkedIn safety ${monD(nowMs)}`, [`${reds ? '⚠ ' : ''}grade ${estate.letter} (${estate.score ?? '?'}) ${arrow}`, `${reds} red`, `${oranges} orange`, topFact]);
 
   const badge = (letter: string, score: number | null, size = 14) => { const c = GRADE_COLOURS[letter] || GRADE_COLOURS['?']; return `<span style="display:inline-block;background-color:${c.bg};color:${c.fg};font-weight:700;font-size:${size}px;padding:${size > 20 ? '10px 18px' : '3px 8px'};border-radius:${size > 20 ? 12 : 6}px;">${esc(letter)}${score != null && size <= 20 ? ' ' + score : ''}</span>`; };
   const bar = (x: Acct) => {

@@ -156,14 +156,14 @@ await t('#39 handler: 401 -> pause + one email with the right sender, recipient,
   assert.equal(m.key, 'li-daily-39-2026-11-24');
   assert.equal(m.payload.from, 'GC LinkedIn Safety <alerts@gershon.ai>');
   assert.deepEqual(m.payload.to, ['report@gershonconsulting.com']);
-  assert.equal(m.payload.subject, '[39] Jane Client (radar-AAA) — HTTP 401 from LinkedIn, auto-paused');
+  assert.equal(m.payload.subject, 'Safety by Gershon.AI - Jane Client - LinkedIn daily check 2026-11-24 - Jane Client · ⚠ HTTP 401 from LinkedIn, auto-paused');
   assert.ok(m.payload.html.includes('Task #39') && m.payload.text.includes('Task #39'));
   assert.ok(m.payload.html.includes('https://airtable.com/appFhB17PkHQDqTlh'));
 });
 await t('#39 handler: Radar DB unreachable must email, never stay quiet', async () => {
   const f = fakeDeps({ radarDown: true, gate: { gateAccounts39: [acct('radar-AAA')] } });
   const r = await R.runDaily(f.deps);
-  assert.equal(r.sent, true); assert.match(f.calls.sent[0].payload.subject, /^\[39\] LinkedIn daily check 2026-11-24: Radar DB unreachable/);
+  assert.equal(r.sent, true); assert.match(f.calls.sent[0].payload.subject, /^Safety by Gershon.AI - All clients - LinkedIn daily check 2026-11-24 - ⚠ Radar DB unreachable/);
 });
 await t('#39 handler: gate not configured is reported, and dry run sends/writes nothing', async () => {
   const f = fakeDeps({ gateDown: true, dry: true });
@@ -192,7 +192,7 @@ await t('#11 handler: one summary email, grades, trend storage', async () => {
   assert.equal(m.key, 'li-safety-11-2026-11-24');
   assert.equal(m.payload.from, 'GC LinkedIn Safety <alerts@gershon.ai>');
   assert.deepEqual(m.payload.to, ['report@gershonconsulting.com']);
-  assert.match(m.payload.subject, /^🔴 \[11\] LinkedIn Safety Nov 24: grade [A-F?] \(\d+\) [▲▼=] · \d+ red, \d+ orange · /);
+  assert.match(m.payload.subject, /^Safety by Gershon.AI - All clients - LinkedIn safety Nov 24 - (⚠ )?grade [A-F?] \(\d+\) [▲▼=] · \d+ red · \d+ orange · /);
   assert.ok(m.payload.html.includes('Task #11 · LinkedIn Safety') && m.payload.text.includes('Task #11'));
   assert.ok(!/LinkedIn Health|GC Health/.test(m.payload.subject + m.payload.from));
   assert.ok(m.payload.html.includes('Not in the gate') && m.payload.html.includes('NOGATE'));
