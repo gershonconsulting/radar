@@ -46,6 +46,14 @@ Default branch: main
 
 3. RECENTLY DONE  [DONE]
 ----------------------------------------------------------------
+- 2026-11-30 nightly triage of draft PRs (tests = node --experimental-strip-types --test tests/*.mjs tests/*.js):
+  ✅ #63 review-report preview (internal, read-only, no mail) MERGED squash f29b4dc, tests 20/20. Edge function NOT deployed
+     (needs new secret RADAR_REVIEW_REPORT_SECRET - operator/Ariel). No app change: live stays 1.27.4.
+  ❌ #64 saved persona searches HELD: new client-visible write API + permissions + new stored config data. Tests 20/20, branch updated.
+  ❌ #65 report delivery HELD: SQL migration + pre-empts Olivier's open report@ routing decision (per account vs admin). Tests 24/24;
+     conflicts on review-report/index.ts after #63 (keep #65's version; verified 24/24) - needs a merge commit.
+  ❌ #66 bridge trial evidence HELD: SQL migration (new tables/RPCs). Tests 16/16 + PGlite fixture PASS, branch updated.
+  ❌ campaign #10 conditional workflow preview HELD: stacked on unmerged campaign #7 (migrations/auth). Tests 63 pass/2 skipped/0 fail.
 - 2026-11-18 Olivier approved ("All 10"): #35 then #34 merged (squash), conflicts resolved on STATUS.md + version.js, all tests/ pass:
   ✅ #35 v1.20.0 Intelligence menu (ddbc2cb) + #34 v1.21.0 Botdog ON/OFF switch (935a21b) merged; /api/health live 1.21.0.
   ❌ AI binding needed by Charles: add Workers AI binding `AI` on Pages gershon-radar (Production + Preview). Until then
