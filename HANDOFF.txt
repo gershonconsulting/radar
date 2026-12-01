@@ -46,6 +46,12 @@ Default branch: main
 
 3. RECENTLY DONE  [DONE]
 ----------------------------------------------------------------
+- 2026-11-30 nightly report@ audit (tests = node --experimental-strip-types --test tests/*.mjs tests/*.js; plain node --test tests/ is wrong):
+  ✅ daily-report v10.3 + app 1.27.5: neutral "Hello team" greeting naming the account when the report goes to report@ (not the
+     account's own email); per-account-per-day Resend Idempotency-Key radar-daily-report/<owner>/<day>; same-name accounts shown
+     with their key. 11-29/11-30 double emails = 2 accounts (Olivier + Markus), not a duplicate; routing/count unchanged (#68).
+  ✅ "0 prospects all time" on the Markus report = empty duplicate key d57Ea2HaaL at send time (users row now mrb4bdd3pi, 903);
+     the all-time query itself is correct (5454 / 903 checked live).
 - 2026-11-30 nightly triage of draft PRs (tests = node --experimental-strip-types --test tests/*.mjs tests/*.js):
   ✅ #63 review-report preview (internal, read-only, no mail) MERGED squash f29b4dc, tests 20/20. Edge function NOT deployed
      (needs new secret RADAR_REVIEW_REPORT_SECRET - operator/Ariel). No app change: live stays 1.27.4.
