@@ -1,4 +1,4 @@
-// tests/daily-report.test.mjs - checks daily-report v10.1 (Supabase edge function) and the Pages pieces it reads.
+// tests/daily-report.test.mjs - checks daily-report v10.2 (Supabase edge function) and the Pages pieces it reads.
 // Run: node --experimental-strip-types tests/daily-report.test.mjs   (Node 22+; no network, no Supabase, no email)
 // Deno and fetch are stubbed; the handler is called with ?dry=1, which returns the HTML + X-Report-Subject.
 import assert from 'node:assert/strict';
@@ -88,11 +88,11 @@ assert.equal(mod.capReached(20, null), false);
 
 // ---- 1. the 11-13 email replayed: cap explained, no false "ahead of" ----
 let r = await run();
-assert.equal(r.subject, 'Radar Report — November 13, 2026 — +20 new prospects (daily cap reached)');
+assert.equal(r.subject, 'Radar Report — Olivier Attia — November 13, 2026 — +20 new prospects (daily cap reached)');
 assert.match(r.html, /That is the daily cap: the extension takes at most 20 new prospects a day/);
 assert.match(r.html, /Chrome extension up to date \(v1\.17\.2\)/);
 assert.doesNotMatch(r.html, /ahead of the published/);
-assert.match(r.html, /daily-report v10\.1/);
+assert.match(r.html, /daily-report v10\.2/);
 assert.match(r.html, /radar\.gershoncrm\.com/);
 assert.match(r.html, /New to Radar \(first seen\)/);
 console.log('case 1:', r.subject);
@@ -105,12 +105,12 @@ assert.match(r.html, /Chrome extension up to date \(v1\.17\.2\)/);
 
 // ---- 3. under the cap: plain count, no cap text ----
 r = await run({ day: { ...scenario().day, new_targets: 13, by_bridge: [{ bridge: 'A', n: 13 }] } });
-assert.equal(r.subject, 'Radar Report — November 13, 2026 — +13 new prospects');
+assert.equal(r.subject, 'Radar Report — Olivier Attia — November 13, 2026 — +13 new prospects');
 assert.doesNotMatch(r.html, /daily cap/);
 
 // ---- 4. an older extension (no cap before 1.17.2): no cap text even at 20 ----
 r = await run({ day: { ...scenario().day, ext_version: '1.17.0' } });
-assert.equal(r.subject, 'Radar Report — November 13, 2026 — +20 new prospects');
+assert.equal(r.subject, 'Radar Report — Olivier Attia — November 13, 2026 — +20 new prospects');
 assert.doesNotMatch(r.html, /daily cap/);
 
 // ---- 5. a genuinely newer local build is still reported as ahead ----
@@ -119,7 +119,7 @@ assert.match(r.html, /Chrome extension v1\.17\.3 \(ahead of the published v1\.17
 
 // ---- 6. nothing ran anywhere: DID NOT RUN unchanged ----
 r = await run({ day: { new_targets: 0, runs: 0, saved: 0, total_targets: 5300 } });
-assert.equal(r.subject, 'Radar Report — November 13, 2026 — ⚠️ DID NOT RUN');
+assert.equal(r.subject, 'Radar Report — Olivier Attia — November 13, 2026 — ⚠️ DID NOT RUN');
 
 // ---- 7. v9.4 weekend: the real 11-14 (Sat) / 11-15 (Sun) data - no owner ran, no prospect first seen ----
 assert.equal(mod.isWeekend('2026-11-14'), true);
@@ -129,7 +129,7 @@ assert.equal(mod.isWeekend('2026-11-16'), false);
 const idle = { new_targets: 0, runs: 0, saved: 0, total_targets: 5384, avg7: 12, bridges_never_scraped: 108, last_run_at: '2026-11-13T19:20:24Z' };
 for (const [date, start] of [['2026-11-14', '2026-11-14T05:00:00.000Z'], ['2026-11-15', '2026-11-15T05:00:00.000Z']]) {
   r = await run({ date, dayStart: start, day: idle, byStart: { '2026-11-14T05:00:00.000Z': { runs: 0 } } });
-  assert.equal(r.subject, `Radar Report — ${date === '2026-11-14' ? 'November 14' : 'November 15'}, 2026 — weekend, no run (by design)`);
+  assert.equal(r.subject, `Radar Report — Olivier Attia — ${date === '2026-11-14' ? 'November 14' : 'November 15'}, 2026 — weekend, no run (by design)`);
   assert.doesNotMatch(r.subject + r.html, /DID NOT RUN|did NOT run/);
   assert.match(r.html, /Weekend — no collection scheduled/);
   assert.match(r.html, /weekend &#8212; no run scheduled/);
@@ -140,7 +140,7 @@ for (const [date, start] of [['2026-11-14', '2026-11-14T05:00:00.000Z'], ['2026-
 
 // ---- 8. weekend on which someone ran by hand: reported like any other day ----
 r = await run({ date: '2026-11-14', dayStart: '2026-11-14T05:00:00.000Z', day: { ...scenario().day, new_targets: 7, by_bridge: [{ bridge: 'A', n: 7 }] } });
-assert.equal(r.subject, 'Radar Report — November 14, 2026 — +7 new prospects');
+assert.equal(r.subject, 'Radar Report — Olivier Attia — November 14, 2026 — +7 new prospects');
 
 // ---- 9. Monday after a weekend: compares with Friday as the last working day, no "days without a run" ----
 r = await run({ date: '2026-11-16', dayStart: '2026-11-16T05:00:00.000Z',
@@ -151,7 +151,7 @@ assert.doesNotMatch(r.html, /without a run/);
 
 // ---- 10. a WEEKDAY with no run anywhere is still red ----
 r = await run({ date: '2026-11-17', dayStart: '2026-11-17T05:00:00.000Z', day: idle });
-assert.equal(r.subject, 'Radar Report — November 17, 2026 — ⚠️ DID NOT RUN');
+assert.equal(r.subject, 'Radar Report — Olivier Attia — November 17, 2026 — ⚠️ DID NOT RUN');
 
 // ---- 11. v9.5: the 11-24 / 11-25 emails - a normal day with only the standing dead-bridge backlog ----
 // Every report for 7+ days said "needs attention" solely because of bridges_never_scraped (107), an
@@ -160,7 +160,7 @@ const nov25 = { ...scenario().day, new_targets: 20, runs: 3, run_done: 2, saved:
   bridges_never_scraped: 107, problems: ['scrape:skip-not-connected — Not a 1st-degree connection'],
   by_bridge: [{ bridge: 'Mathieu Aimlon', n: 20 }] };
 r = await run({ date: '2026-11-25', dayStart: '2026-11-25T05:00:00.000Z', day: nov25 });
-assert.equal(r.subject, 'Radar Report — November 25, 2026 — +20 new prospects (daily cap reached)');
+assert.equal(r.subject, 'Radar Report — Olivier Attia — November 25, 2026 — +20 new prospects (daily cap reached)');
 assert.doesNotMatch(r.subject, /needs attention/);
 assert.match(r.html, /Radar did its job — 20 new prospects/);
 assert.doesNotMatch(r.html, /Radar collected, but needs attention/);
@@ -174,7 +174,7 @@ assert.match(mod.deadBridgesNote({ bridges_never_scraped: 1 }), /1 active bridge
 const nov25b = { ...nov25, problems: ['scrape:error — status 429 rate limited'] };
 r = await run({ date: '2026-11-25', dayStart: '2026-11-25T05:00:00.000Z', day: nov25b,
   logRows: [{ log: [{ level: 'error', msg: 'scrape:error', data: { error: 'status 429 rate limited' } }] }] });
-assert.equal(r.subject, 'Radar Report — November 25, 2026 — +20 new prospects (daily cap reached) · needs attention: HTTP 429 (rate limited by LinkedIn) logged 1×');
+assert.equal(r.subject, 'Radar Report — Olivier Attia — November 25, 2026 — +20 new prospects (daily cap reached) · needs attention: HTTP 429 (rate limited by LinkedIn) logged 1×');
 assert.match(r.html, /Radar collected, but needs attention/);
 assert.match(r.html, /❌ HTTP 429/);
 console.log('case 12:', r.subject);
@@ -189,7 +189,7 @@ const extDay = {
   bridge_urls_resolved: 3, discover_sources: 2, discover_candidates: 7, gate_held: [], limits_why: null, errors: 0,
 };
 r = await run({ date: '2026-11-25', dayStart: '2026-11-25T05:00:00.000Z', day: nov25, ext: extDay });
-assert.equal(r.subject, 'Radar Report — November 25, 2026 — +20 new prospects (daily cap reached) · 2 bridge invite(s)');
+assert.equal(r.subject, 'Radar Report — Olivier Attia — November 25, 2026 — +20 new prospects (daily cap reached) · 2 bridge invite(s)');
 assert.doesNotMatch(r.subject, /needs attention/, 'dead bridges still do not turn v10.1 amber');
 assert.match(r.html, /Bridge invitations \(connection requests\)/);
 assert.match(r.html, /Jean Dupont <span style="color:#94a3b8;">\(Recommended Leads\)<\/span>/);
@@ -202,13 +202,13 @@ console.log('case 13:', r.subject);
 
 // ---- 14. v10: no extension activity, no invites - no invite tag, "no activity" line ----
 r = await run({ date: '2026-11-25', dayStart: '2026-11-25T05:00:00.000Z', day: nov25, ext: {} });
-assert.equal(r.subject, 'Radar Report — November 25, 2026 — +20 new prospects (daily cap reached)');
+assert.equal(r.subject, 'Radar Report — Olivier Attia — November 25, 2026 — +20 new prospects (daily cap reached)');
 assert.match(r.html, /The extension logged no activity yesterday\./);
 
 // ---- 15. v10: HTTP 429 + invites - the problem is named first, then the invite count ----
 r = await run({ date: '2026-11-25', dayStart: '2026-11-25T05:00:00.000Z', day: nov25b, ext: extDay,
   logRows: [{ log: [{ level: 'error', msg: 'scrape:error', data: { error: 'status 429 rate limited' } }] }] });
-assert.equal(r.subject, 'Radar Report — November 25, 2026 — +20 new prospects (daily cap reached) · needs attention: HTTP 429 (rate limited by LinkedIn) logged 1× · 2 bridge invite(s)');
+assert.equal(r.subject, 'Radar Report — Olivier Attia — November 25, 2026 — +20 new prospects (daily cap reached) · needs attention: HTTP 429 (rate limited by LinkedIn) logged 1× · 2 bridge invite(s)');
 
 // ---- 16. v10 pure helpers: mergeInvites across accounts ----
 const merged = mod.mergeInvites([
@@ -238,4 +238,4 @@ const out = await (await mw.onRequest({
 assert.match(out, new RegExp(`LATEST_EXT_VERSION = '${ver.LATEST_EXT.replace(/\./g, '\\.')}'`));
 assert.ok(out.includes(`/radar-extension-v${ver.LATEST_EXT}.zip`));
 
-console.log('daily-report v10.1 + /api/health latest_ext: all assertions passed');
+console.log('daily-report v10.2 + /api/health latest_ext: all assertions passed');

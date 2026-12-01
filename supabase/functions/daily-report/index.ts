@@ -1,4 +1,4 @@
-// Radar — daily-report edge function (v10.1)
+// Radar — daily-report edge function (v10.2)
 // ONE email per day, per user, describing YESTERDAY (America/New_York day).
 // Triggered by pg_cron: POST { secret } (or GET ?secret=). verify_jwt=false.
 // Optional overrides for testing: ?date=YYYY-MM-DD (the ET day to report on), ?to=email, ?dry=1
@@ -18,7 +18,7 @@
 //  in the subject. Every v10 feature (bridge invitations, extension activity, invite count) is unchanged.
 import { sendResend } from '../_shared/resend.ts';
 
-const REPORT_VERSION = 'v10.1';
+const REPORT_VERSION = 'v10.2';
 const SB_URL = Deno.env.get('SUPABASE_URL')!;
 const SB_KEY = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!;
 const CRON_SECRET = 'radar_7Kq3mZ9pX2vL8nT';
@@ -748,7 +748,9 @@ Deno.serve(async (req: Request): Promise<Response> => {
         ? ` — this account did not run (other accounts +${fleet.reduce((a, o) => a + o.newTargets, 0)} new)`
         : ((+s.new_targets || 0) > 0 ? ` — +${s.new_targets} new prospects${capReached(+s.new_targets || 0, cap) ? ' (daily cap reached)' : ''}${issues.length ? ` · needs attention: ${issues[0]}${issues.length > 1 ? ` (+${issues.length - 1} more)` : ''}` : ''}` : ' — no new prospects');
       const inv = fleet.length > 1 ? fleet.reduce((x, o) => x + (o.invites || 0), 0) : (+act.invites_sent || 0);
-      const subject = `Radar Report — ${shortDate(dayYmd)}${tag}${inv ? ` · ${inv} bridge invite(s)` : ''}`;
+      // v10.2 (2026-11-30) — Olivier chose "a": one report per account, account name in the subject.
+      const acct = String(r.display_name || r.owner_key || '').trim();
+      const subject = `Radar Report${acct ? ` — ${acct}` : ''} — ${shortDate(dayYmd)}${tag}${inv ? ` · ${inv} bridge invite(s)` : ''}`;
 
       const to = toOverride || cfg.report_email || r.email;
       if (dry) { preview = html; previewSubject = subject; sent.push(`${to} (dry)`); continue; }
