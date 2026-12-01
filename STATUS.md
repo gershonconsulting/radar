@@ -1,11 +1,12 @@
-# Radar - STATUS (updated 2026-11-30)
+# Radar - STATUS (updated 2026-12-01)
 
 App: https://radar.gershon.ai/app (new address, 2026-11-18) - old https://radar.gershoncrm.com still served by the same Pages project - health: /api/health
-Version: 1.27.5 (ext 1.19.0) - daily-report v10.3 fixes (branch nightly/2026-11-30-radar-report-fixes) / 1.27.4 team layout / 1.27.1 Team invite links (branch team-invite-links) / 1.27.0 Team access PR #51 / was 1.26.0 / was 1.24.1 (ext 1.18.4) / was 1.23.0 (branch onboarding-page) / 1.22.1 on main (ext 1.18.2) (#35 Intelligence menu 1.20.0, then #34 Botdog switch 1.21.0) (single source: functions/_lib/version.js, which also holds the extension's LATEST_EXT)
+Version: 1.28.0 (published ext 1.19.0, ext source 1.19.1) - see VERSIONS.md (component table) and CONTRIBUTING.md (setup, env vars, release rules) / 1.27.5 daily-report v10.3 fixes (branch nightly/2026-11-30-radar-report-fixes) / 1.27.4 team layout / 1.27.1 Team invite links (branch team-invite-links) / 1.27.0 Team access PR #51 / was 1.26.0 / was 1.24.1 (ext 1.18.4) / was 1.23.0 (branch onboarding-page) / 1.22.1 on main (ext 1.18.2) (#35 Intelligence menu 1.20.0, then #34 Botdog switch 1.21.0) (single source: functions/_lib/version.js, which also holds the extension's LATEST_EXT)
 Deploy route: Cloudflare Pages project "gershon-radar", Git-connected - merge to main auto-deploys
 (branch previews at <branch>.gershon-radar.pages.dev). Supabase edge functions deploy separately (Ariel).
 
 ## Done
+- ✅ v1.28.0 + ext source 1.19.1 (2026-12-01, branch nightly/2026-12-01-radar-42-rebuilt, supersedes draft PR #42, Olivier "All 16"): VERSIONS.md, CONTRIBUTING.md, PRIORITY0-REVIEW.md (incl. ext 1.19.1 change notes; roadmap CODEX-TASKS.md stays on the #42 branch); privacy page names every data destination; ext collection consent gate (consent.js + new worker entry service-worker.js wrapping sync-core.js unchanged, popup disclosure, fail-closed fetch/triggers/messages) + tabs and Radar host permissions removed. tests/consent.test.js. Extension ZIPs KEPT in git (move to GitHub Releases once Ariel publishes them)
 - ✅ daily-report v10.3 + app 1.27.5 (2026-11-30 nightly, branch nightly/2026-11-30-radar-report-fixes): report@ audit. Two "Radar Report" emails per day on 11-29/11-30 = two accounts (Olivier + Markus), not a duplicate (subject now names the account, #68). Fixed: neutral greeting "Hello team, ... for the account X" when the report goes to a mailbox that is not the account's own; per-account-per-day Resend Idempotency-Key (409 = already sent, skipped); same-name accounts told apart by key + note. The 11-29 Markus "0 prospects all time" = the report covered an empty duplicate key (users row since re-pointed to mrb4bdd3pi, 903 prospects); radar_daily_stats total_targets is correct (checked live). Routing / reports-per-account unchanged. Tests: node --experimental-strip-types --test tests/*.mjs tests/*.js
 - ❌ 2026-12-01 nightly: v1.27.4 (#61, a960ec3) did not deploy - Cloudflare Pages check failed in <1 s with no repo cause (tests pass, no build step); this line is a harmless redeploy trigger.
 - ✅ Team layout cleanup (source branch fix/team-settings-layout): replaced the horizontally scrolling member table with responsive member cards; grouped identity, access and actions; simplified invite fields and moved role explanations into an expandable section. No access rules or invitation delivery changes.
@@ -34,6 +35,9 @@ Deploy route: Cloudflare Pages project "gershon-radar", Git-connected - merge to
 - ✅ v1.18.11: app.html says Prospects/Prospect in all visible labels (56 strings); ids, classes, API fields, URLs unchanged
 
 ## Open
+- ❌ ext 1.19.1 (consent) not released: LATEST_EXT stays 1.19.0. Releasing pauses collection on every desktop until someone opens the popup and clicks Accept - needs a zip in app/ + LATEST_EXT bump (Ariel) and the Chrome Web Store upload (Charles), then a check per client desktop. Live Chrome test of the reduced permissions (tabs removed) still required
+- ❌ CI workflow .github/workflows/priority-0-checks.yml (from #42, minus its "no tracked zip" step) not added: the GitHub connector token cannot write workflow files (403) - Ariel adds it
+- ❌ T0.2: move the extension ZIPs to GitHub Releases (Ariel publishes; Releases empty on 2026-12-01), then remove them from git + add *.zip to .gitignore
 - ❌ Team access: Supabase hub still trusts the owner key sent by the browser, so Semi/Viewer limits on hub writes are enforced in the browser only (pre-existing hub design) - server-side fix = hub v29 checking a signed session token (needs a hub deploy OK)
 - ❌ Team access: optional invitation email from radar@ (today: "Copy invite" text)
 - ✅ hub v28 deployed 2026-11-26 (Supabase hub version 29, Olivier "deploy hub v28 to production"); first Recommended Leads read saved for xTVW0K1qKi (100 leads, 98 with industry)
