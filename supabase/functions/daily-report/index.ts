@@ -1,4 +1,4 @@
-// Radar — daily-report edge function (v10.2)
+// Radar — daily-report edge function (v10.3)
 // ONE email per day, per user, describing YESTERDAY (America/New_York day).
 // Triggered by pg_cron: POST { secret } (or GET ?secret=). verify_jwt=false.
 // Optional overrides for testing: ?date=YYYY-MM-DD (the ET day to report on), ?to=email, ?dry=1
@@ -16,9 +16,19 @@
 //  turns the verdict amber or adds "needs attention" to the subject; it stays listed (no cross) under
 //  "Needs attention" as a standing item. HTTP 429 / 401 in the day's log still turn it amber and are named
 //  in the subject. Every v10 feature (bridge invitations, extension activity, invite count) is unchanged.
+// v10.3 (2026-11-30 nightly) — audit of the 11-28/11-29 reports to report@ (internal mailbox):
+//  (a) greeting: a report delivered to an address that is not the account's own email (cfg.report_email,
+//      ?to=) says "Hello team," and names the account, instead of "Hi Markus Bernasconi" to report@;
+//  (b) per-account-per-day Resend Idempotency-Key (radar-daily-report/<owner>/<day>) so an overlapping or
+//      repeated invocation cannot deliver the same account's report twice (config guard alone is racy);
+//      a 409 invalid_idempotent_request = already sent -> skipped. ?force=1 and ?to= keep a fresh key;
+//  (c) "All accounts" rows that share a name get their owner key, and a note says when another account
+//      has the same name — the 11-29 Markus report showed "0 prospects all time" because it covered an
+//      empty duplicate key while the 903 prospects sat under the other one. Routing and the number of
+//      reports per account are unchanged (Olivier's decision, v10.2).
 import { sendResend } from '../_shared/resend.ts';
 
-const REPORT_VERSION = 'v10.2';
+const REPORT_VERSION = 'v10.3';
 const SB_URL = Deno.env.get('SUPABASE_URL')!;
 const SB_KEY = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!;
 const CRON_SECRET = 'radar_7Kq3mZ9pX2vL8nT';
@@ -232,7 +242,33 @@ async function fleetDay(start: Date, end: Date, names: Record<string, string>, p
     if (k !== primary && !collected && before <= 0 && !(+a.invites_sent || 0)) continue;    // never collects: not part of the fleet
     out.push({ owner_key: k, label: names[k] || k, runs: +s.runs || 0, newTargets: n, written: +s.saved || 0, collected, invites: +a.invites_sent || 0, invitesFailed: +a.invites_failed || 0, act: a });
   }
-  return out.sort((a, b) => (a.owner_key === primary ? -1 : b.owner_key === primary ? 1 : b.newTargets - a.newTargets || b.written - a.written));
+  return disambiguateLabels(out.sort((a, b) => (a.owner_key === primary ? -1 : b.owner_key === primary ? 1 : b.newTargets - a.newTargets || b.written - a.written)));
+}
+// v10.3 (c): two accounts with the same name (e.g. a second LinkedIn sign-up) are told apart by their key.
+export function disambiguateLabels<T extends { owner_key: string; label: string }>(rows: T[]): T[] {
+  const n: Record<string, number> = {};
+  for (const r of rows) { const k = r.label.trim().toLowerCase(); n[k] = (n[k] || 0) + 1; }
+  return rows.map(r => (n[r.label.trim().toLowerCase()] > 1 ? { ...r, label: `${r.label} (key ${r.owner_key})` } : r));
+}
+// v10.3 (c): the report covers ONE key; say so when another account carries the same name.
+export function sameNameNote(fleet: Array<{ owner_key: string; label: string }>, primary: string, name: string): string | null {
+  const nm = String(name || '').trim().toLowerCase();
+  if (!nm) return null;
+  const others = fleet.filter(o => o.owner_key !== primary && o.label.trim().toLowerCase().startsWith(`${nm} (key `));
+  if (!others.length) return null;
+  return `Another Radar account has the same name (key ${others.map(o => o.owner_key).join(', ')}). This report covers key ${primary} only; prospects stored under the other key are counted in that account's report.`;
+}
+// v10.3 (a): the opening line. The account's own mailbox gets "Hi <name>"; an internal mailbox
+// (config report_email, ?to=) gets a neutral greeting that names the account instead.
+export function greetingLine(name: string, to: string, ownEmail: string): string {
+  const nm = String(name || '').trim();
+  const own = String(to || '').trim().toLowerCase() === String(ownEmail || '').trim().toLowerCase();
+  if (own) return `Hi ${esc(nm || 'there')}, here is what Radar did yesterday.`;
+  return nm ? `Hello team, here is what Radar did yesterday for the account <b>${esc(nm)}</b>.` : `Hello team, here is what Radar did yesterday.`;
+}
+// v10.3 (b): one logical report = one account + one reported day.
+export function reportIdempotencyKey(ownerKey: string, dayYmd: string): string {
+  return `radar-daily-report/${ownerKey}/${dayYmd}`;
 }
 function silentText(o: OwnerDay, weekend = false): string {
   return `${o.label} (${o.runs === 0 ? (weekend ? 'weekend — not scheduled' : 'did not run') : `ran ${o.runs}×, saved 0`})`;
@@ -570,7 +606,7 @@ export function extSection(a: any): string {
     `</table>`;
 }
 
-function buildHtml(name: string, s: any, dayYmd: string, job: Verdict, ext: Verdict, browsers: Verdict | null, prevRef: PrevRef = null, fleet: OwnerDay[] = [], issues: string[] = [], primary = GLOBAL_OWNER_KEY, act: any = {}): string {
+function buildHtml(name: string, s: any, dayYmd: string, job: Verdict, ext: Verdict, browsers: Verdict | null, prevRef: PrevRef = null, fleet: OwnerDay[] = [], issues: string[] = [], primary = GLOBAL_OWNER_KEY, act: any = {}, greeting = ''): string {
   const newTargets = +s.new_targets || 0;
   const avg7 = +s.avg7 || 0;
   const byBridge: Array<{ bridge: string; n: number }> = Array.isArray(s.by_bridge) ? s.by_bridge : [];
@@ -581,6 +617,8 @@ function buildHtml(name: string, s: any, dayYmd: string, job: Verdict, ext: Verd
   const weekend = isWeekend(dayYmd);
   const weekendIdle = weekend && (+s.runs || 0) === 0 && !fleet.some(o => o.collected) && newTargets === 0;
   if (silent.length && fleet.some(o => o.collected)) attention.push(`Silent yesterday: ${silent.map(o => silentText(o, weekend)).join(', ')}.`);
+  const twin = sameNameNote(fleet, primary, name);
+  if (twin) attention.push(twin);
   const deadNote = deadBridgesNote(s);
   if (deadNote) attention.push(deadNote);
   if (+s.total_no_url > 0) attention.push(`${s.total_no_url} of ${s.total_targets} prospects still have no public LinkedIn URL, so they cannot be pushed to Botdog.`);
@@ -603,7 +641,7 @@ function buildHtml(name: string, s: any, dayYmd: string, job: Verdict, ext: Verd
     <div style="color:#4a5a55;font-size:14px;margin-top:4px;">${esc(longDate(dayYmd))}</div>
   </td></tr>
   <tr><td style="padding:22px 22px 8px;">
-    <div style="font-size:15px;color:#334155;margin:0 0 16px;">Hi ${esc(name || 'there')}, here is what Radar did yesterday.</div>
+    <div style="font-size:15px;color:#334155;margin:0 0 16px;">${greeting || `Hi ${esc(name || 'there')}, here is what Radar did yesterday.`}</div>
     ${banner(job, true)}
     ${banner(ext)}
     ${browsers ? banner(browsers) : ''}
@@ -673,10 +711,13 @@ function buildHtml(name: string, s: any, dayYmd: string, job: Verdict, ext: Verd
 </table></td></tr></table></body></html>`;
 }
 
-async function sendEmail(key: string, to: string, subject: string, html: string): Promise<void> {
+// Returns 'sent', or 'duplicate' when Resend already accepted this account's report for the day (v10.3 b).
+async function sendEmail(key: string, to: string, subject: string, html: string, idempotencyKey?: string): Promise<'sent' | 'duplicate'> {
   // v9.3: retries 429/5xx/network 3x with one Idempotency-Key per email (../_shared/resend.ts).
-  const r = await sendResend(key, { from: FROM, to: [to], reply_to: 'support@gershonconsulting.com', subject, html }, { label: 'radar-daily' });
+  const r = await sendResend(key, { from: FROM, to: [to], reply_to: 'support@gershonconsulting.com', subject, html }, { label: 'radar-daily', idempotencyKey });
+  if (!r.ok && r.status === 409 && /invalid_idempotent_request/.test(r.text || '')) return 'duplicate';
   if (!r.ok) throw new Error(`resend ${r.status || 'network'} after ${r.attempts} attempt(s): ${(r.error || '').slice(0, 200)}`);
+  return 'sent';
 }
 
 /* ---------- entry ---------- */
@@ -736,7 +777,8 @@ Deno.serve(async (req: Request): Promise<Response> => {
       let prevRef: PrevRef = null;
       try { prevRef = await lastRunDay(r.owner_key, dayYmd); } catch (_e) { prevRef = null; /* falls back to the 7-day average */ }
       const act = await extActivity(r.owner_key, start, end);
-      const html = buildHtml(r.display_name || '', s, dayYmd, job, ext, browsers, prevRef, fleet, issues, r.owner_key, act);
+      const to = toOverride || cfg.report_email || r.email;
+      const html = buildHtml(r.display_name || '', s, dayYmd, job, ext, browsers, prevRef, fleet, issues, r.owner_key, act, greetingLine(r.display_name || '', to, r.email));
 
       const tag = (browsers && browsers.level === 'critical' && job.level !== 'critical')
         ? ' — ⚠️ OUTDATED BROWSER'
@@ -752,12 +794,12 @@ Deno.serve(async (req: Request): Promise<Response> => {
       const acct = String(r.display_name || r.owner_key || '').trim();
       const subject = `Radar Report${acct ? ` — ${acct}` : ''} — ${shortDate(dayYmd)}${tag}${inv ? ` · ${inv} bridge invite(s)` : ''}`;
 
-      const to = toOverride || cfg.report_email || r.email;
       if (dry) { preview = html; previewSubject = subject; sent.push(`${to} (dry)`); continue; }
 
       const key = await loadResendKey(cfg);
       if (!key) { errors.push({ email: to, error: 'no resend key' }); continue; }
-      await sendEmail(key, to, subject, html);
+      const outcome = await sendEmail(key, to, subject, html, force || toOverride ? undefined : reportIdempotencyKey(r.owner_key, dayYmd));
+      if (outcome === 'duplicate') { skipped.push({ email: to, reason: `already sent for ${dayYmd} (Resend idempotency)` }); await markSentDay(r.owner_key, dayYmd); continue; }
       sent.push(to);
       await markSentDay(r.owner_key, dayYmd);
     } catch (e) {
