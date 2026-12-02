@@ -1,9 +1,10 @@
 // functions/api/suggested-icp.js (2026-12-02, app v1.30.0)
-// Settings > ICP: "Suggested ICP" built from the account's past leads and personas.
+// Settings > ICP: "Suggested ICP" built from the account's personas, refined by its past leads.
 //
 // GET  /api/suggested-icp?pick=..  -> { success, url }   (preview link for an edited pick, nothing saved)
 // GET  /api/suggested-icp          -> { success, can_edit, suggestion, pick, url, validated, has_icp_link }
-//      suggestion.status 'ready' | 'not_enough' (fewer than MIN_LEADS titled past leads: nothing is suggested)
+//      suggestion.status 'ready' | 'not_enough' (reason no_personas / few_personas: fewer than MIN_PERSONAS
+//      personas and fewer than MIN_LEADS titled past leads, nothing is suggested)
 // POST /api/suggested-icp {pick}   -> { success, url, validated }   (Owner / Full only)
 //      Validate: builds the Sales Navigator search from the (possibly edited) pick, saves it as the
 //      account's ICP link (config salesnav_search_template, read by the extension at the start of each

@@ -1,5 +1,5 @@
 /* Radar - Settings > ICP "Suggested ICP" (app v1.30.0, 2026-12-02)
-   Built from the account's past leads and personas by /api/suggested-icp. The user reviews and edits it,
+   Built from the account's personas, refined by its past leads, by /api/suggested-icp. The user reviews and edits it,
    then presses Validate: only then is it saved as the account's ICP link and used by Radar's runs.
    Accounts with too few past leads see "not enough leads yet" and no suggestion. */
 (function () {
@@ -43,8 +43,11 @@
     var s = data.suggestion || {}, v = data.validated, b = s.based_on || {};
     var head = '<h4>Suggested ICP</h4>';
     if (s.status !== 'ready') {
-      box.innerHTML = head + '<div class="sicp-warn">Not enough leads yet. Radar needs at least ' + esc(s.min_leads || 20) + ' past prospects with a job title to suggest an ICP, and this account has ' + esc(b.prospects || 0) + '.</div>' +
-        '<div class="sicp-sub" style="margin-top:6px">Paste a Sales Navigator search above for now. The suggestion appears here once Radar has collected enough prospects.</div>';
+      var why = s.reason === 'few_personas'
+        ? 'Only ' + esc(b.personas || 0) + ' personas so far. Radar needs at least ' + esc(s.min_personas || 10) + ' to suggest an ICP.'
+        : 'No personas yet for this account. Radar reads them from the Sales Navigator Recommended Leads list when the Chrome extension runs.';
+      box.innerHTML = head + '<div class="sicp-warn">' + why + '</div>' +
+        '<div class="sicp-sub" style="margin-top:6px">Paste a Sales Navigator search above for now. The suggestion appears here once the personas are read' + ((b.prospects || 0) ? '' : ' (or once Radar has collected ' + esc(s.min_leads || 20) + ' prospects)') + '.</div>';
       return;
     }
     var pick = (v && v.pick) || data.pick || {};
@@ -52,7 +55,7 @@
     var idOf = function (y) { return typeof y === 'object' ? String(y.id) : String(y); };
     var titles = (pick.titles && pick.titles.length ? pick.titles : s.titles.map(function (t) { return t.text; }));
     box.innerHTML = head +
-      '<div class="sicp-sub">Built from ' + esc(b.used) + (b.used_graded ? ' of your best-graded (A/B)' : '') + ' past prospects' + (b.personas ? ' and ' + esc(b.personas) + ' personas (Recommended Leads)' : '') + '. Radar does not use it until you validate it.</div>' +
+      '<div class="sicp-sub">' + (b.personas ? 'Built from your ' + esc(b.personas) + ' personas (Sales Navigator Recommended Leads)' + (b.used ? ', refined with ' + esc(b.used) + (b.used_graded ? ' best-graded (A/B)' : '') + ' past prospects' : '') : 'Built from ' + esc(b.used) + (b.used_graded ? ' of your best-graded (A/B)' : '') + ' past prospects (no personas read yet)') + '. Radar does not use it until you validate it.</div>' +
       (v ? '<div class="' + (v.in_use ? 'sicp-ok' : 'sicp-warn') + '" style="font-size:13px;margin-bottom:6px">' + (v.in_use ? '&#10003; Validated on ' + esc(String(v.at || '').slice(0, 10)) + ' and in use as your ICP link.' : 'Validated on ' + esc(String(v.at || '').slice(0, 10)) + ', but the ICP link above was changed since.') + '</div>' : '') +
       '<div class="sicp-grp">Job titles <span class="sicp-pct">(one per line, edit freely)</span></div><textarea id="sicpTitles" rows="' + Math.min(8, Math.max(3, titles.length)) + '">' + esc(titles.join('\n')) + '</textarea>' +
       '<div class="sicp-grp">Seniority</div>' + chips('seniority', s.seniority, has(pick.seniority, idOf)) +
