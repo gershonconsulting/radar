@@ -178,9 +178,30 @@ export function splitTopLevel(s) {
   if (cur) out.push(cur);
   return out;
 }
-// Excluded lead/account lists of the current ICP link are kept, so validating never re-collects
-// people the account already listed.
-export function exclusionsFrom(tpl) {
+// The Sales Navigator search link, in exactly the format of the ICP links Radar accounts use today
+// (Olivier 2026-12-02: "the exact format of the sales navigator [link] we are using currently ... mine
+// is the best to use"). Reference = Olivier's own ICP link:
+//   https://www.linkedin.com/sales/search/people?query=(filters%3AList((type%3ACOMPANY_HEADCOUNT%2Cvalues%3AList((id%3AC%2Ctext%3A11-50%2CselectionType%3AINCLUDED)))%2C(type%3ACURRENT_TITLE%2C...)%2C...))&viewAllFilters=true
+// - the query is encodeURIComponent of (filters:List(...)), so ( ) stay as they are and : , become %3A %2C;
+// - each value's text is itself encodeURIComponent'd first, so a space ends up as %2520;
+// - filters come in Sales Navigator's own order (FILTER_ORDER), INCLUDED values before EXCLUDED ones;
+// - like Olivier's and Amos's links: 2nd degree connections (RELATIONSHIP S) and "not yet messaged"
+//   (LEAD_INTERACTIONS LIMP excluded), unless the account's current link sets its own.
+// recentSearchParam and sessionId are left out: LinkedIn adds them for the browser that runs the search.
+// From the account's current ICP link, everything EXCLUDED (lead lists, companies, industries, titles)
+// and its RELATIONSHIP / LEAD_INTERACTIONS filters are carried over, so validating never re-targets
+// people or companies the account chose to leave out.
+export const FILTER_ORDER = ['CURRENT_COMPANY', 'PAST_COMPANY', 'COMPANY_HEADCOUNT', 'COMPANY_TYPE', 'COMPANY_HEADQUARTERS',
+  'CURRENT_TITLE', 'PAST_TITLE', 'FUNCTION', 'SENIORITY_LEVEL', 'YEARS_AT_CURRENT_COMPANY', 'YEARS_IN_CURRENT_POSITION',
+  'YEARS_OF_EXPERIENCE', 'REGION', 'POSTAL_CODE', 'INDUSTRY', 'RELATIONSHIP', 'CONNECTION_OF', 'GROUP', 'SCHOOL',
+  'PROFILE_LANGUAGE', 'LEAD_LIST', 'ACCOUNT_LIST', 'PERSONA', 'LEAD_INTERACTIONS', 'SAVED_LEADS_AND_ACCOUNTS'];
+const CARRY_WHOLE = ['RELATIONSHIP', 'LEAD_INTERACTIONS'];
+const DEFAULTS = {
+  RELATIONSHIP: '(id:S,text:2nd%20degree%20connections,selectionType:INCLUDED)',
+  LEAD_INTERACTIONS: '(id:LIMP,text:Messaged,selectionType:EXCLUDED)'
+};
+// Filters of a Sales Navigator link: [{ type, values: [raw value strings] }] in link order.
+export function filtersOf(tpl) {
   let q = '';
   try { q = new URL(String(tpl || '').trim()).searchParams.get('query') || ''; } catch (e) { return []; }
   const k = q.indexOf('filters:List(');
@@ -188,9 +209,29 @@ export function exclusionsFrom(tpl) {
   let i = k + 13, depth = 1; const start = i;
   for (; i < q.length && depth > 0; i++) { if (q[i] === '(') depth++; else if (q[i] === ')') depth--; }
   if (depth !== 0) return [];
-  return splitTopLevel(q.slice(start, i - 1)).filter(x => /^\(type:(LEAD_LIST|ACCOUNT_LIST|LEAD_INTERACTIONS)\b/.test(x) && !/selectionType:INCLUDED/.test(x));
+  return splitTopLevel(q.slice(start, i - 1)).map(f => {
+    const m = /^\(type:([A-Z_]+),values:List\((.*)\)\)$/.exec(f.trim());
+    return m ? { type: m[1], values: splitTopLevel(m[2]) } : null;
+  }).filter(Boolean);
 }
-const clean = (s, n = 80) => String(s || '').replace(/[(),:]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, n);
+// What the current link contributes to the new one: every EXCLUDED value, plus RELATIONSHIP and
+// LEAD_INTERACTIONS as they are.
+export function carriedFrom(tpl) {
+  const out = {};
+  filtersOf(tpl).forEach(f => {
+    const vals = CARRY_WHOLE.includes(f.type) ? f.values : f.values.filter(v => /selectionType:EXCLUDED/.test(v));
+    if (vals.length) out[f.type] = (out[f.type] || []).concat(vals);
+  });
+  return out;
+}
+// Kept for callers of the earlier version: the excluded lead/account lists and interactions.
+export function exclusionsFrom(tpl) {
+  const c = carriedFrom(tpl);
+  return ['LEAD_LIST', 'ACCOUNT_LIST', 'LEAD_INTERACTIONS'].filter(t => c[t])
+    .map(t => `(type:${t},values:List(${c[t].filter(v => !/selectionType:INCLUDED/.test(v)).join(',')}))`)
+    .filter(x => !/List\(\)\)$/.test(x));
+}
+const clean = (s, n = 80) => String(s || '').replace(/[()\u0000-\u001f]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, n);
 const txt = (s) => encodeURIComponent(clean(s));
 const idOk = (s) => /^[A-Za-z0-9]{1,12}$/.test(String(s || ''));
 
@@ -212,16 +253,26 @@ export function hasTarget(pick) { return !!(pick.titles.length || pick.seniority
 export function searchUrlFrom(pickIn, previousTemplate = '') {
   const pick = normalizePick(pickIn);
   if (!hasTarget(pick)) return null;
-  const f = [];
-  const inc = (type, vals) => vals.length && f.push(`(type:${type},values:List(${vals.join(',')}))`);
-  inc('CURRENT_TITLE', pick.titles.map(t => `(text:${txt(t)},selectionType:INCLUDED)`));
-  inc('SENIORITY_LEVEL', pick.seniority.map(id => `(id:${id},text:${txt(SENIORITY.find(s => s.id === id).text)},selectionType:INCLUDED)`));
-  inc('INDUSTRY', pick.industries.map(x => `(id:${x.id},text:${txt(x.text)},selectionType:INCLUDED)`));
-  inc('COMPANY_HEADCOUNT', pick.sizes.map(id => `(id:${id},text:${txt(Object.keys(HEADCOUNT).find(k => HEADCOUNT[k] === id))},selectionType:INCLUDED)`));
-  inc('REGION', pick.regions.map(x => `(id:${x.id},text:${txt(x.text)},selectionType:INCLUDED)`));
-  exclusionsFrom(previousTemplate).forEach(x => f.push(x));
-  const query = `(filters:List(${f.join(',')}))`;
-  return 'https://www.linkedin.com/sales/search/people?query=' + encodeURIComponent(query);
+  const byType = {};
+  const add = (type, vals) => { if (vals.length) byType[type] = (byType[type] || []).concat(vals); };
+  add('COMPANY_HEADCOUNT', pick.sizes.map(id => `(id:${id},text:${txt(Object.keys(HEADCOUNT).find(k => HEADCOUNT[k] === id))},selectionType:INCLUDED)`));
+  add('CURRENT_TITLE', pick.titles.map(t => `(text:${txt(t)},selectionType:INCLUDED)`));
+  add('SENIORITY_LEVEL', pick.seniority.map(id => `(id:${id},text:${txt(SENIORITY.find(s => s.id === id).text)},selectionType:INCLUDED)`));
+  add('REGION', pick.regions.map(x => `(id:${x.id},text:${txt(x.text)},selectionType:INCLUDED)`));
+  add('INDUSTRY', pick.industries.map(x => `(id:${x.id},text:${txt(x.text)},selectionType:INCLUDED)`));
+  const carried = carriedFrom(previousTemplate);
+  Object.keys(DEFAULTS).forEach(t => { if (!carried[t]) carried[t] = [DEFAULTS[t]]; });
+  Object.entries(carried).forEach(([type, vals]) => {
+    const have = new Set(byType[type] || []);
+    // An excluded value the account set wins over the same value now suggested as included.
+    const ex = vals.map(v => v.replace(/,selectionType:\w+\)$/, ''));
+    byType[type] = (byType[type] || []).filter(v => !ex.includes(v.replace(/,selectionType:\w+\)$/, '')))
+      .concat(vals.filter(v => !have.has(v)));
+  });
+  const rank = t => { const i = FILTER_ORDER.indexOf(t); return i < 0 ? FILTER_ORDER.indexOf('RELATIONSHIP') - 0.5 : i; };
+  const f = Object.keys(byType).sort((a, b) => rank(a) - rank(b))
+    .map(t => `(type:${t},values:List(${byType[t].filter(v => /selectionType:INCLUDED/.test(v)).concat(byType[t].filter(v => !/selectionType:INCLUDED/.test(v))).join(',')}))`);
+  return 'https://www.linkedin.com/sales/search/people?query=' + encodeURIComponent(`(filters:List(${f.join(',')}))`) + '&viewAllFilters=true';
 }
 
 // Default pick = everything the suggestion found that has a Sales Navigator id.

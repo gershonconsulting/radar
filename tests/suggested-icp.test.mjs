@@ -70,27 +70,76 @@ const sg = buildSuggestion(graded, []);
 t(sg.based_on.used_graded, true);
 t(sg.industries, []); t(sg.sizes, []);
 
-// link: parsed by the extension exactly like a hand-made Sales Navigator link
-const prev = 'https://www.linkedin.com/sales/search/people?query=' + encodeURIComponent('(filters:List((type:REGION,values:List((id:103644278,text:United%20States,selectionType:INCLUDED))),(type:LEAD_LIST,values:List((id:777,text:Radar%20-%20Prospects,selectionType:EXCLUDED))),(type:LEAD_INTERACTIONS,values:List((id:LIMP,text:Messaged,selectionType:EXCLUDED)))))');
-t(exclusionsFrom(prev).length, 2);
+// link: exactly the format of the ICP links accounts use today. REF has the structure of Olivier's own
+// ICP link (Olivier 2026-12-02: "mine is the best to use"), with made-up list ids and names.
+const v = (id, text, sel) => `(${id ? 'id:' + id + ',' : ''}text:${encodeURIComponent(text)},selectionType:${sel})`;
+const F = (type, vals) => `(type:${type},values:List(${vals.join(',')}))`;
+const REF = 'https://www.linkedin.com/sales/search/people?query=' + encodeURIComponent('(recentSearchParam:(id:5813268946,doLogHistory:true),filters:List(' + [
+  F('CURRENT_COMPANY', [v('', 'consultancy', 'EXCLUDED')]),
+  F('COMPANY_HEADCOUNT', [v('C', '11-50', 'INCLUDED'), v('D', '51-200', 'INCLUDED')]),
+  F('COMPANY_HEADQUARTERS', [v('103644278', 'United States', 'EXCLUDED')]),
+  F('CURRENT_TITLE', [v('', 'Owner', 'INCLUDED'), v('8', 'Chief Executive Officer', 'INCLUDED'), v('3', 'Consultant', 'EXCLUDED')]),
+  F('YEARS_AT_CURRENT_COMPANY', [v('3', '3 to 5 years', 'INCLUDED')]),
+  F('REGION', [v('103644278', 'United States', 'EXCLUDED')]),
+  F('INDUSTRY', [v('80', 'Advertising Services', 'EXCLUDED'), v('47', 'Accounting', 'EXCLUDED')]),
+  F('RELATIONSHIP', [v('S', '2nd degree connections', 'INCLUDED')]),
+  F('LEAD_LIST', [v('1111', 'Recently Accepted Connections and InMails', 'EXCLUDED'), v('2222', 'Recommended Leads', 'EXCLUDED')]),
+  F('LEAD_INTERACTIONS', [v('LIMP', 'Messaged', 'EXCLUDED')])
+].join(',') + '))') + '&sessionId=abc%3D%3D&viewAllFilters=true';
+const rawQuery = (u) => u.slice(u.indexOf('query=') + 6).split('&')[0];
+const decodedFilters = (u) => { const q = decodeURIComponent(rawQuery(u)); return q.slice(q.indexOf('filters:List(')); };
+const typesOf = (u) => [...decodedFilters(u).matchAll(/\(type:([A-Z_]+),values:List\(/g)].map(m => m[1]);
+const valuesOf = (u) => [...decodedFilters(u).matchAll(/\((?:id:[^,()]+,)?text:[^,()]+,selectionType:(?:INCLUDED|EXCLUDED)\)/g)].map(m => m[0]);
+const VALUE = /^\((id:[A-Za-z0-9]+,)?text:[A-Za-z0-9%._~!*'-]+,selectionType:(INCLUDED|EXCLUDED)\)$/;
+ok(valuesOf(REF).every(x => VALUE.test(x)), 'the reference fits the value pattern');
+ok(/&viewAllFilters=true$/.test(REF));
+
 const smix = buildSuggestion(Array.from({ length: 200 }, () => ({ title: 'Quality Assurance Manager', country: 'US' })), reco);
 const pick = defaultPick(smix);
-const url = searchUrlFrom(pick, prev);
-ok(url.startsWith('https://www.linkedin.com/sales/search/people?query='));
-const parsed = icpFiltersFromTemplate(url);
-ok(parsed, 'extension parses it');
-t(parsed.kept, ['CURRENT_TITLE', 'SENIORITY_LEVEL', 'INDUSTRY', 'COMPANY_HEADCOUNT', 'REGION', 'LEAD_LIST', 'LEAD_INTERACTIONS']);
-t(parsed.hasInteractions, true);
-ok(parsed.filters.includes('(text:Quality%20Assurance%20Manager,selectionType:INCLUDED)'));
-ok(parsed.filters.includes('(text:Chief%20Executive%20Officer,selectionType:INCLUDED)'));
-ok(parsed.filters.includes('(id:15,text:Pharmaceutical%20Manufacturing,selectionType:INCLUDED)'));
-ok(new URL(url).searchParams.get('query').includes('%20'), 'inner text stays percent-encoded like LinkedIn links');
+const fresh = searchUrlFrom(pick, '');                       // account with no ICP link yet
+ok(fresh.startsWith('https://www.linkedin.com/sales/search/people?query=(filters%3AList((type%3A'), 'same opening as the reference');
+ok(fresh.endsWith('&viewAllFilters=true'));
+ok(!/[ :,]/.test(rawQuery(fresh)), 'query encoded like the reference (: and , as %3A %2C)');
+ok(rawQuery(fresh).includes('%2520'), 'value text double-encoded like the reference (space = %2520)');
+ok(valuesOf(fresh).length > 0 && valuesOf(fresh).every(x => VALUE.test(x)), 'every value has the reference shape');
+t(typesOf(fresh), ['COMPANY_HEADCOUNT', 'CURRENT_TITLE', 'SENIORITY_LEVEL', 'REGION', 'INDUSTRY', 'RELATIONSHIP', 'LEAD_INTERACTIONS']);
+ok(fresh.includes('(type%3ARELATIONSHIP%2Cvalues%3AList((id%3AS%2Ctext%3A2nd%2520degree%2520connections%2CselectionType%3AINCLUDED)))'), 'byte-identical RELATIONSHIP filter');
+ok(fresh.includes('(type%3ALEAD_INTERACTIONS%2Cvalues%3AList((id%3ALIMP%2Ctext%3AMessaged%2CselectionType%3AEXCLUDED)))'), 'byte-identical LEAD_INTERACTIONS filter');
+ok(fresh.includes('(id%3AC%2Ctext%3A11-50%2CselectionType%3AINCLUDED)'), 'headcount value byte-identical to the reference');
+// filter order follows the reference wherever both have the type
+const refOrder = typesOf(REF), common = typesOf(fresh).filter(x => refOrder.includes(x));
+t(common, refOrder.filter(x => common.includes(x)));
+
+// built over an account's current link: its exclusions, relationship and interactions are kept
+const url = searchUrlFrom(pick, REF);
+const tps = typesOf(url);
+t(tps, ['CURRENT_COMPANY', 'COMPANY_HEADCOUNT', 'COMPANY_HEADQUARTERS', 'CURRENT_TITLE', 'SENIORITY_LEVEL', 'REGION', 'INDUSTRY', 'RELATIONSHIP', 'LEAD_LIST', 'LEAD_INTERACTIONS']);
+ok(!tps.includes('YEARS_AT_CURRENT_COMPANY'), 'included filters of the old link are replaced, not carried');
+const dec = decodedFilters(url);
+ok(dec.includes('(id:3,text:Consultant,selectionType:EXCLUDED)') && dec.includes('(id:80,text:Advertising%20Services,selectionType:EXCLUDED)'));
+ok(dec.includes('(id:2222,text:Recommended%20Leads,selectionType:EXCLUDED)'));
+ok(!dec.includes('(text:Owner,selectionType:INCLUDED)'), 'old included titles are not carried');
+ok(/type:CURRENT_TITLE,values:List\(\(text:Quality/.test(dec), 'included values come before excluded ones');
+t((dec.match(/type:RELATIONSHIP/g) || []).length, 1);
+// the extension reads both links the same way
+const pRef = icpFiltersFromTemplate(REF), pNew = icpFiltersFromTemplate(url);
+ok(pRef && pNew, 'extension parses the reference and the suggested link');
+t(pNew.hasInteractions, pRef.hasInteractions);
+t(pNew.kept.filter(x => pRef.kept.includes(x)), pRef.kept.filter(x => pNew.kept.includes(x)));
+ok(pNew.filters.includes('(text:Quality%20Assurance%20Manager,selectionType:INCLUDED)'));
+ok(pNew.filters.includes('(text:Chief%20Executive%20Officer,selectionType:INCLUDED)'));
+ok(pNew.filters.includes('(id:15,text:Pharmaceutical%20Manufacturing,selectionType:INCLUDED)'));
+const prev = REF;
+t(exclusionsFrom(REF).length, 2);
+// commas in a name stay, encoded the way LinkedIn does
+ok(searchUrlFrom({ titles: ['CEO'], industries: [{ id: '6', text: 'Technology, Information and Internet' }] }, '').includes('text%3ATechnology%252C%2520Information%2520and%2520Internet'));
 
 // edits are cleaned: injected filter syntax cannot break out of a title
 const evil = normalizePick({ titles: ['CEO),(type:GROUP,values:List((id:1', '  '], seniority: ['999', '310'], industries: [{ id: '15);', text: 'x' }], sizes: ['Z', 'C'], regions: [{ id: '123', text: 'Mars' }] });
-t(evil.titles, ['CEO type GROUP values List id 1']); t(evil.seniority, ['310']); t(evil.industries, []); t(evil.sizes, ['C']); t(evil.regions, []);
+t(evil.seniority, ['310']); t(evil.industries, []); t(evil.sizes, ['C']); t(evil.regions, []);
 const eurl = searchUrlFrom(evil, '');
-t(icpFiltersFromTemplate(eurl).kept, ['CURRENT_TITLE', 'SENIORITY_LEVEL', 'COMPANY_HEADCOUNT']);
+t(typesOf(eurl), ['COMPANY_HEADCOUNT', 'CURRENT_TITLE', 'SENIORITY_LEVEL', 'RELATIONSHIP', 'LEAD_INTERACTIONS']);
+ok(!/type:GROUP/.test(decodedFilters(eurl).replace(/text:[^,]*/g, '')), 'the injected text stays inside its value');
 t(searchUrlFrom({ sizes: ['C'] }, ''), null);   // a size alone is not an ICP
 t(searchUrlFrom({}, ''), null);
 

@@ -12,7 +12,9 @@
     '#sicpBox .sicp-grp{margin:10px 0 4px;font-weight:600;font-size:13px}#sicpBox label.sicp-chip{display:inline-flex;align-items:center;gap:5px;margin:3px 10px 3px 0;font-size:13px}' +
     '#sicpBox .sicp-pct{color:#94a3b8;font-size:11.5px}#sicpBox .sicp-off{color:#94a3b8}#sicpBox textarea{width:100%;box-sizing:border-box;font-size:13px}' +
     '#sicpBox .sicp-ok{color:#15803d;font-weight:600}#sicpBox .sicp-warn{color:#b45309}#sicpBox .sicp-actions{margin-top:12px;display:flex;gap:10px;flex-wrap:wrap;align-items:center}' +
-    '#sicpBox a.sicp-link{color:var(--brand,#FE1B04);font-weight:600;font-size:13px}';
+    '#sicpBox a.sicp-link{color:var(--brand,#FE1B04);font-weight:600;font-size:13px}' +
+    '#sicpBox .sicp-url{display:block;margin:4px 0 6px;padding:8px 10px;border:1px solid #e2e8f0;border-radius:6px;background:#f8fafc;font-family:ui-monospace,Menlo,monospace;font-size:11.5px;line-height:1.45;word-break:break-all;max-height:7.5em;overflow:auto;color:#1d4ed8;text-decoration:underline}' +
+    '#sicpBox details{margin-top:12px}#sicpBox summary{cursor:pointer;font-weight:600;font-size:13px}';
 
   function anchor() {
     var st = document.getElementById('icpTemplateStatus');
@@ -57,15 +59,19 @@
     box.innerHTML = head +
       '<div class="sicp-sub">' + (b.personas ? 'Built from your ' + esc(b.personas) + ' personas (Sales Navigator Recommended Leads)' + (b.used ? ', refined with ' + esc(b.used) + (b.used_graded ? ' best-graded (A/B)' : '') + ' past prospects' : '') : 'Built from ' + esc(b.used) + (b.used_graded ? ' of your best-graded (A/B)' : '') + ' past prospects (no personas read yet)') + '. Radar does not use it until you validate it.</div>' +
       (v ? '<div class="' + (v.in_use ? 'sicp-ok' : 'sicp-warn') + '" style="font-size:13px;margin-bottom:6px">' + (v.in_use ? '&#10003; Validated on ' + esc(String(v.at || '').slice(0, 10)) + ' and in use as your ICP link.' : 'Validated on ' + esc(String(v.at || '').slice(0, 10)) + ', but the ICP link above was changed since.') + '</div>' : '') +
+      '<div class="sicp-grp">Suggested ICP link <span class="sicp-pct">(click to check the search results in Sales Navigator before you validate)</span></div>' +
+      '<a class="sicp-url" id="sicpUrl" href="' + esc(data.url || '#') + '" target="_blank" rel="noopener">' + esc(data.url || '') + '</a>' +
+      '<div class="sicp-actions" style="margin-top:4px">' +
+        (data.can_edit ? '<button type="button" class="btn-save" data-sicp="validate">' + (v && v.in_use ? 'Validate changes' : 'Validate and use as my ICP link') + '</button>' : '<span class="sicp-off" style="font-size:13px">Your access level cannot change Settings.</span>') +
+        '<a class="sicp-link" id="sicpPreview" href="' + esc(data.url || '#') + '" target="_blank" rel="noopener">Open in Sales Navigator &#8599;</a>' +
+        '<span id="sicpMsg" style="font-size:13px"></span></div>' +
+      '<details><summary>Adjust the link</summary>' +
       '<div class="sicp-grp">Job titles <span class="sicp-pct">(one per line, edit freely)</span></div><textarea id="sicpTitles" rows="' + Math.min(8, Math.max(3, titles.length)) + '">' + esc(titles.join('\n')) + '</textarea>' +
       '<div class="sicp-grp">Seniority</div>' + chips('seniority', s.seniority, has(pick.seniority, idOf)) +
       '<div class="sicp-grp">Industries</div>' + chips('industries', s.industries, has(pick.industries, idOf), true) +
       '<div class="sicp-grp">Company size</div>' + chips('sizes', s.sizes, has(pick.sizes, idOf)) +
       '<div class="sicp-grp">Locations</div>' + chips('regions', s.regions, has(pick.regions, idOf), true) +
-      '<div class="sicp-actions">' +
-        (data.can_edit ? '<button type="button" class="btn-save" data-sicp="validate">' + (v && v.in_use ? 'Validate changes' : 'Validate and use as my ICP') + '</button>' : '<span class="sicp-off" style="font-size:13px">Your access level cannot change Settings.</span>') +
-        '<a class="sicp-link" id="sicpPreview" href="' + esc(data.url || '#') + '" target="_blank" rel="noopener">Preview in Sales Navigator &rarr;</a>' +
-        '<span id="sicpMsg" style="font-size:13px"></span></div>';
+      '</details>';
   }
 
   function currentPick() {
@@ -88,7 +94,7 @@
       if (!data || !data.suggestion || data.suggestion.status !== 'ready') return;
       fetch(API + '?pick=' + encodeURIComponent(JSON.stringify(currentPick())), { credentials: 'same-origin' })
         .then(function (r) { return r.json(); })
-        .then(function (j) { var a = document.getElementById('sicpPreview'); if (a && j && j.url) a.href = j.url; })
+        .then(function (j) { if (!j || !j.url) return; var a = document.getElementById('sicpPreview'), u = document.getElementById('sicpUrl'); data.url = j.url; if (a) a.href = j.url; if (u) { u.href = j.url; u.textContent = j.url; } })
         .catch(function () {});
     }, 400);
   }
