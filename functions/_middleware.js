@@ -75,6 +75,9 @@ const PERSONAS_SRC = '/personas.js?v=' + APP_VERSION;
 // 11) (2026-11-26, app v1.27.0) app/team.js - Settings > Team (Full / Semi / Viewer access), role guard,
 //     account switcher. App page only (has id="view-settings"), once.
 const TEAM_SRC = '/team.js?v=' + APP_VERSION;
+// 12) (2026-12-02, app v1.29.0) app/setup-checks.js - Onboarding "Radar checklist" (6 items), green checks on
+//     the Settings onboarding links, Settings > Bridge invitations On/Off (/api/setup-status, /api/bridge-invites).
+const SETUP_CHECKS_SRC = '/setup-checks.js?v=' + APP_VERSION;
 const THEME_HREF = '/unified-theme.css?v=' + APP_VERSION;
 const CHART_RED = [
   // Dashboard (renderCharts): trend line colour + 'targets per bridge' bar colour
@@ -182,6 +185,11 @@ export async function onRequest(ctx) {
     if (/id="view-settings"/.test(out) && out.indexOf('team.js') === -1 && out.lastIndexOf('</body>') !== -1) {
       const at = out.lastIndexOf('</body>');
       out = out.slice(0, at) + '<script src="' + TEAM_SRC + '"></script>\n' + out.slice(at);
+    }
+    // 12) Onboarding checklist + Settings green checks + bridge invitation switch (app v1.29.0)
+    if (/id="view-settings"/.test(out) && out.indexOf('setup-checks.js') === -1 && out.lastIndexOf('</body>') !== -1) {
+      const at = out.lastIndexOf('</body>');
+      out = out.slice(0, at) + '<script src="' + SETUP_CHECKS_SRC + '"></script>\n' + out.slice(at);
     }
     // 4) Unified Gershon design (app v1.15.0)
     if (out.indexOf('unified-theme.css') === -1 && out.indexOf('</head>') !== -1) {
