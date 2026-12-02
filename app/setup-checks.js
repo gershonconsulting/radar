@@ -169,6 +169,8 @@
     if (/showView\('setup'\)/.test(on)) setTimeout(loadStatus, 50);
   }, true);
 
+  window.radarSetupChecksReload = function () { loadStatus(); };
+
   function start() {
     if (!document.getElementById('view-settings') && !document.getElementById('view-setup')) return;
     loadStatus();

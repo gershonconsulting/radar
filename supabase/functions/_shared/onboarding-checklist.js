@@ -39,6 +39,7 @@ export function invitesMode(stored) {
   return s === 'on' ? 'on' : (s === 'dry' ? 'dry' : 'off');
 }
 
+export function suggestedIcpOf(v) { if (v && typeof v === 'object') return v; try { const o = JSON.parse(v || 'null'); return o && typeof o === 'object' ? o : null; } catch (e) { return null; } }
 function within(iso, ms, now) { const t = iso ? Date.parse(iso) : NaN; return !isNaN(t) && now - t <= ms; }
 function ymd(iso) { return iso ? String(iso).slice(0, 10) : ''; }
 
@@ -49,7 +50,7 @@ export async function loadOnboardingData(get, owner) {
   const count = async (p) => { try { return ((await get(p + '&limit=5000')) || []).length; } catch (e) { return 0; } };
   let cfgRows = [];
   try {
-    cfgRows = await get(`config?owner_key=eq.${o}&key=in.(salesnav_search_template,salesnav_list_url,salesnav_bridges_list_url,bridge_invites,recommended_leads,personas_collect,daily_report_sent_for)&select=key,value,updated_at`) || [];
+    cfgRows = await get(`config?owner_key=eq.${o}&key=in.(salesnav_search_template,suggested_icp,salesnav_list_url,salesnav_bridges_list_url,bridge_invites,recommended_leads,personas_collect,daily_report_sent_for)&select=key,value,updated_at`) || [];
   } catch (e) { cfgRows = []; }
   const cfg = {}, cfgAt = {};
   cfgRows.forEach(r => { cfg[r.key] = r.value; cfgAt[r.key] = r.updated_at; });
@@ -101,12 +102,16 @@ export function buildChecklist(d, now = Date.now()) {
     fix: { how: 'manual', view: 'settings', text: 'Create the two lead lists in Sales Navigator and paste their links in Settings.' }
   });
   // 2. ICP link
+  // A validated Suggested ICP (v1.30.0) is saved as the ICP link itself; it counts as done right away,
+  // before Radar has had a run to use it.
   const i = links.icp.state;
+  const sug = suggestedIcpOf(c.suggested_icp);
+  const sugOn = !!(sug && sug.status === 'validated' && sug.url && String(c.salesnav_search_template || '').trim() === sug.url);
   items.push({
     key: 'icp', label: 'ICP link (Sales Navigator search)',
-    state: bad(i) ? 'missing' : (i === 'unused' ? 'warn' : 'done'),
-    detail: i === 'working' ? 'Saved and used to find prospects.' : (i === 'unused' ? 'Saved, but no new prospects found with it in ' + FRESH_DAYS + ' days.' : 'ICP link ' + LINK_WORD[i] + '.'),
-    fix: { how: 'ai', view: 'personas', text: 'Paste the Sales Navigator search in Settings, or build it from the filters the Personas page suggests.' }
+    state: bad(i) ? 'missing' : (sugOn || i !== 'unused' ? 'done' : 'warn'),
+    detail: sugOn && i !== 'working' ? 'Suggested ICP validated on ' + ymd(sug.validated_at) + '.' : (i === 'working' ? 'Saved and used to find prospects.' : (i === 'unused' ? 'Saved, but no new prospects found with it in ' + FRESH_DAYS + ' days.' : 'ICP link ' + LINK_WORD[i] + '.')),
+    fix: { how: 'ai', view: 'settings', text: 'Open Settings and validate the Suggested ICP built from past leads and personas, or paste your own Sales Navigator search.' }
   });
   // 3. Producing prospects ("productive platform")
   const n7 = d.new_prospects_7d || 0;
