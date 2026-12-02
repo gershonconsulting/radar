@@ -57,6 +57,11 @@ html body{ font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvet
 #appShell .nav-sec{ padding:14px 12px 4px; }
 #appShell .user-chip{ color:var(--gx-muted); }
 #appShell .user-chip .avatar{ background:var(--gx-red); color:#fff; }
+/* 2026-12-02 (app v1.28.1): the signed-in person's name is big and dark so it is obvious whose
+   account is open (Olivier: "we clearly see that's Mikhaela or Dmitri"). Was 0.78rem grey. */
+#appShell .user-chip{ gap:10px; padding:6px 20px 14px; font-size:1.05rem; font-weight:700; color:var(--gx-text); }
+#appShell .user-chip .avatar{ width:34px; height:34px; flex:0 0 34px; font-size:0.95rem; }
+#appShell .user-chip .uname{ line-height:1.25; letter-spacing:-0.01em; }
 
 #appShell .nav-item{ color:var(--gx-text); font-weight:500; border-radius:8px; padding:9px 12px; gap:10px; }
 #appShell .nav-item .ico{ color:var(--gx-muted); }
