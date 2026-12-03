@@ -28,6 +28,7 @@
 //      reports per account are unchanged (Olivier's decision, v10.2).
 import { sendResend } from '../_shared/resend.ts';
 import { gaSubject, clientOf, personOf } from '../_shared/ga-subject.js';
+import { isTestAccount } from '../_shared/test-accounts.js';
 
 const REPORT_VERSION = 'v10.5';
 const SB_URL = Deno.env.get('SUPABASE_URL')!;
@@ -349,10 +350,12 @@ async function loadResendKey(cfg: Record<string, string>): Promise<string | null
 async function loadRecipients(): Promise<Array<{ owner_key: string; email: string; display_name: string | null }>> {
   const select = 'owner_key,email,display_name,is_admin,status';
   let rows: any[] = await sb(`users?select=${enc(select)}&email=not.is.null&or=(status.eq.active,is_admin.eq.true)`);
-  let list = rows.filter(r => r.email && String(r.email).trim());
+  // v10.5+ (2026-12-02): test accounts (zz…, Test…) never get a report.
+  const real = (r: any) => r.email && String(r.email).trim() && !isTestAccount(r.display_name, r.email);
+  let list = rows.filter(real);
   if (!list.length) {
     rows = await sb(`users?select=${enc(select)}&email=not.is.null&is_admin=eq.true`);
-    list = rows.filter(r => r.email && String(r.email).trim());
+    list = rows.filter(real);
   }
   return list.map(r => ({ owner_key: r.owner_key, email: String(r.email).trim(), display_name: r.display_name ?? null }));
 }
