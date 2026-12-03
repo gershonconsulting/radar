@@ -4,14 +4,14 @@ Repository source versions, re-inspected on 2026-12-01 (rebuilt from PR #42 on t
 
 | Component | Version | Source of truth |
 | --- | --- | --- |
-| Pages app and Pages Functions | 1.29.0 | `APP_VERSION` in `functions/_lib/version.js` (reported by `/api/health`); no `app/package.json` exists |
+| Pages app and Pages Functions | 1.29.2 | `APP_VERSION` in `functions/_lib/version.js` (reported by `/api/health`); no `app/package.json` exists |
 | Extension source | 1.19.1 | `version` in `salesnav-radar-extension/manifest.json` |
 | Published extension download marker | 1.19.0 | `LATEST_EXT` in `functions/_lib/version.js`; advance only after publishing the matching artifact |
 | EOD cron Worker | Git commit of `cron/` | No independent semantic version; `cron/package.json` declares module type only |
 | Supabase hub | v28 | Source header in `supabase/functions/hub/index.ts`; deployment revision numbers are separate (v28 = Supabase version 29) |
 | Supabase daily-report | v10.3 | `REPORT_VERSION` in `supabase/functions/daily-report/index.ts` |
 | Supabase health-check | v4-working-hours | Response `version` in `supabase/functions/health-check/index.ts` |
-| Supabase monthly-report | v1 | Source header in `supabase/functions/monthly-report/index.ts`; required `report.js` is absent from this repo |
+| Supabase monthly-report | v1.1 | Source header in `supabase/functions/monthly-report/index.ts`; required `report.js` is absent from this repo |
 | Supabase li-health, review-report, review-delivery, onboarding-report | unversioned | Source in `supabase/functions/`; record the deploy commit (review-report + review-delivery: 6193eea, Supabase version 1, 2026-12-01) |
 | Legacy Apps Script | Git commit of `google-apps-script/` | No independent version declaration; separate deployment |
 

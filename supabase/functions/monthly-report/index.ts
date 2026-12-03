@@ -1,4 +1,4 @@
-// Radar — monthly-report edge function (v1, 2026-10-01)
+// Radar — monthly-report edge function (v1.1, 2026-12-02; v1 2026-10-01)
 // Ported from Linalysis monthly reports (linalysis/worker/monthly-report-block.js).
 // On the 1st of each month (pg_cron job `radar-monthly-report`) it reports on the PREVIOUS month:
 //   • one report per account  → the account's registered email, bcc report_email
@@ -9,6 +9,8 @@
 // Params: ?month=YYYY-MM  ?dry=1 (send nothing, return plan)  ?force=1 (ignore send-once guard)
 //         ?only=<email|estate> (one report)  ?to=<email> (override recipient, no bcc)
 //         ?preview=<email|estate>&format=html|pdf (return the rendered report, sends nothing)
+import { sendResend } from '../_shared/resend.ts';
+import { isTestAccount } from '../_shared/test-accounts.js';
 import { rmWindow, rmAccount, rmUserPdf, rmEstatePdf, rmEstate, rmUserHtml, rmEstateHtml, rmSubjects } from './report.js';
 
 const SB_URL = Deno.env.get('SUPABASE_URL')!;
@@ -53,15 +55,15 @@ function prevMonthEt(): string {
   if (m === 0) { m = 12; y--; }
   return `${y}-${String(m).padStart(2, '0')}`;
 }
-async function send(key: string, msg: Record<string, unknown>) {
-  for (let attempt = 0; attempt < 3; attempt++) {
-    const res = await fetch('https://api.resend.com/emails', { method: 'POST', headers: { Authorization: `Bearer ${key}`, 'Content-Type': 'application/json' }, body: JSON.stringify(msg) });
-    const body = await res.text();
-    if (res.ok) return JSON.parse(body).id as string;
-    if (res.status === 429) { await sleep(1500); continue; }
-    throw new Error(`resend ${res.status}: ${body.slice(0, 200)}`);
-  }
-  throw new Error('resend rate-limited');
+// v1.1 (2026-12-02): one Resend Idempotency-Key per logical email (monthly-<account>-<YYYY-MM>), so a month
+// is delivered once even if the cron fires twice or the ledger write is lost. 409 invalid_idempotent_request
+// = already sent. ?force=1 / ?to= are deliberate re-sends and use a fresh key.
+export function monthlyKey(ownerOrEstate: string, month: string): string { return `monthly-${ownerOrEstate}-${month}`; }
+async function send(key: string, msg: Record<string, unknown>, idempotencyKey?: string): Promise<{ id?: string; duplicate?: boolean }> {
+  const r = await sendResend(key, msg, { label: 'radar-monthly', idempotencyKey });
+  if (!r.ok && r.status === 409 && /invalid_idempotent_request/.test(r.text || '')) return { duplicate: true };
+  if (!r.ok) throw new Error(`resend ${r.status || 'network'}: ${(r.error || '').slice(0, 200)}`);
+  return { id: r.id };
 }
 
 Deno.serve(async (req: Request) => {
@@ -78,7 +80,7 @@ Deno.serve(async (req: Request) => {
 
   const data = await sb('rpc/radar_monthly_stats', { method: 'POST', body: { p_month: month } });
   const win = rmWindow(month), latest = data.latest_ext || '1.15.0', admin = data.report_email || 'report@gershonconsulting.com';
-  const accounts = (data.accounts || []).map((r: any) => rmAccount(r, win, latest));
+  const accounts = (data.accounts || []).filter((r: any) => !isTestAccount(r.name, r.email)).map((r: any) => rmAccount(r, win, latest));
   const now = new Date();
   const build = `build ${now.toISOString().slice(0, 10)}.${now.toISOString().slice(11, 16).replace(':', '')}-monthly`;
   const generatedAt = 'Generated ' + new Intl.DateTimeFormat('en-US', { timeZone: TZ, dateStyle: 'medium', timeStyle: 'short' }).format(now) + ' ET';
@@ -106,13 +108,19 @@ Deno.serve(async (req: Request) => {
       const subject = rmSubjects(accounts[0] || {}, win, E).estate, to = toOverride || admin;
       if (dry) out.push({ report: 'estate', to, subject, dry: true });
       else {
+        let continue_estate = false;
         try {
-          const id = await send(key, { from: FROM, to: [to], reply_to: 'support@gershonconsulting.com', subject,
+          const r = await send(key, { from: FROM, to: [to], reply_to: 'support@gershonconsulting.com', subject,
             html: rmEstateHtml(accounts, win, latest, generatedAt),
-            attachments: [{ filename: `radar-${month}-platform-report.pdf`, content: rmEstatePdf(accounts, win, latest, build, generatedAt).pdf.base64() }] });
-          out.push({ report: 'estate', to, subject, sent: true, id });
-          if (!toOverride) await setCfg(GLOBAL_OWNER_KEY, ESTATE_SENT_KEY, month);
-          await logAct(GLOBAL_OWNER_KEY, { type: 'estate', month, to, id });
+            attachments: [{ filename: `radar-${month}-platform-report.pdf`, content: rmEstatePdf(accounts, win, latest, build, generatedAt).pdf.base64() }] },
+            force || toOverride ? undefined : monthlyKey('estate', month));
+          const id = r.id;
+          if (r.duplicate) { out.push({ report: 'estate', to, skipped: `already sent for ${month} (Resend idempotency)` }); await setCfg(GLOBAL_OWNER_KEY, ESTATE_SENT_KEY, month); continue_estate = true; }
+          else out.push({ report: 'estate', to, subject, sent: true, id });
+          if (!continue_estate) {
+            if (!toOverride) await setCfg(GLOBAL_OWNER_KEY, ESTATE_SENT_KEY, month);
+            await logAct(GLOBAL_OWNER_KEY, { type: 'estate', month, to, id });
+          }
         } catch (e) { out.push({ report: 'estate', to, sent: false, error: String(e) }); }
         await sleep(700);
       }
@@ -129,9 +137,12 @@ Deno.serve(async (req: Request) => {
     if (dry) { out.push({ report: 'user', to, bcc, subject, dry: true }); continue; }
     try {
       const { pdf } = rmUserPdf(a, win, latest, build);
-      const id = await send(key, { from: FROM, to: [to], ...(bcc ? { bcc } : {}), reply_to: 'support@gershonconsulting.com', subject,
+      const r = await send(key, { from: FROM, to: [to], ...(bcc ? { bcc } : {}), reply_to: 'support@gershonconsulting.com', subject,
         html: rmUserHtml(a, win, latest),
-        attachments: [{ filename: `radar-${month}-${a.email.replace(/[^a-z0-9]+/gi, '-')}.pdf`, content: pdf.base64() }] });
+        attachments: [{ filename: `radar-${month}-${a.email.replace(/[^a-z0-9]+/gi, '-')}.pdf`, content: pdf.base64() }] },
+        force || toOverride ? undefined : monthlyKey(a.owner_key, month));
+      if (r.duplicate) { out.push({ report: 'user', to, skipped: `already sent for ${month} (Resend idempotency)` }); await setCfg(a.owner_key, USER_SENT_KEY, month); continue; }
+      const id = r.id;
       out.push({ report: 'user', to, bcc, subject, sent: true, id });
       if (!toOverride) await setCfg(a.owner_key, USER_SENT_KEY, month);
       await logAct(a.owner_key, { type: 'user', month, to, id });
