@@ -2,7 +2,7 @@
 // Bump it here, and only here: the sidebar / landing footer and the app's JS VERSION constant
 // (stamped by functions/_middleware.js) and GET /api/health all read this value.
 // (The Chrome extension has its own version, LATEST_EXT below - a different thing.)
-export const APP_VERSION = '1.29.0';
+export const APP_VERSION = '1.29.1';
 
 // The published Chrome extension build (the zip the site hands out) - NOT unreleased manifest source. See VERSIONS.md.
 // Advance it only after the matching zip is in app/ (or GitHub Releases) and downloadable:
