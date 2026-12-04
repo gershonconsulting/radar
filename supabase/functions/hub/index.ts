@@ -1,4 +1,5 @@
-// Radar hub — Supabase Edge Function backend (v28).
+// Radar hub — Supabase Edge Function backend (v28.1).
+// v28.1 (2026-12-03): reject retired duplicate account IDs; require a fresh sign-in rather than forwarding data.
 // v28 (2026-11-26): saveRecommendedLeads - ext 1.19.0 weekly Recommended Leads read -> config recommended_leads (app Personas).
 // v27 (2026-11-25, Olivier "1,2,3"): setBridgeMeta also accepts title (fills only, never blanks) - for the ext 1.18.4 bridge title backfill.
 // v26.1 (2026-11-19): APP_ORIGIN_RE also accepts https://radar.gershon.ai (Radar moved there; app v1.22.0). DEPLOYED as Supabase hub version 27.
@@ -81,6 +82,12 @@ async function readBridges(o:string,forExt=false){
   });
 }
 async function readConfig(o:string){const rows=await sb(`config?owner_key=eq.${enc(o)}`);const c:any={};(rows||[]).forEach((r:any)=>c[r.key]=r.value);return c;}
+async function accountRetired(o:string){
+  if(!o)return false;
+  const rows=await sb(`config?owner_key=eq.${enc(o)}&key=eq.merged_into_owner_key&select=value&limit=1`);
+  return !!(rows&&rows[0]&&cleanOwner(rows[0].value)&&rows[0].value!==o);
+}
+const RETIRED_ACCOUNT={success:false,ok:false,saved:false,no_owner:true,error:'account_retired: this duplicate Radar account has been reconciled. Sign out of Radar, sign in again in this Chrome profile, then reopen the extension.',rows:[],sources:[],bridges:[],lead_ids:[],urns:[]};
 function redactConfig(c:any){const safe:any={};for(const k in c){safe[k]=/_api_key$/.test(k)?(c[k]?'set':''):c[k];}return safe;}
 async function writeConfig(o:string,obj:Record<string,unknown>){const now=new Date().toISOString();const rows=Object.entries(obj).filter(([,v])=>v!==undefined&&v!==null).map(([key,value])=>({owner_key:o,key,value:String(value),updated_at:now}));if(rows.length)await sb('config?on_conflict=owner_key,key',{method:'POST',body:JSON.stringify(rows),prefer:'resolution=merge-duplicates,return=minimal'});}
 async function testOne(fn:()=>Promise<boolean>){try{return await fn();}catch(_){return false;}}
@@ -123,6 +130,7 @@ Deno.serve(async (req)=>{
   try{
     if(req.method==='GET'){
       const cb=url.searchParams.get('callback')||'_cb';const action=url.searchParams.get('action')||'';const own=cleanOwner(url.searchParams.get('owner'));
+      if(await accountRetired(own))return jsonp(cb,RETIRED_ACCOUNT);
       if(!own&&!NO_OWNER_GET.has(action)){
         return jsonp(cb,{success:false,ok:false,error:NO_OWNER_MSG,no_owner:true,rows:[],excluded_leads:'[]',sources:[],bridges:[],lead_ids:[],urns:[],pending_total:0,list_url:'',list_id:''});
       }
@@ -176,6 +184,7 @@ Deno.serve(async (req)=>{
       let p:any={};try{p=JSON.parse(await req.text());}catch{return json({ok:false,error:'bad JSON'},400);}
       if(p.secret!==INGEST_SECRET)return json({ok:false,error:'unauthenticated'},401);
       const own=cleanOwner(p.owner);
+      if(await accountRetired(own))return json(RETIRED_ACCOUNT,409);
       const a=Array.isArray(p.leads)?'__ingest':(p.action||'');
       if(!own&&!NO_OWNER_POST.has(a)){
         return json({ok:false,saved:false,no_owner:true,error:NO_OWNER_MSG},400);

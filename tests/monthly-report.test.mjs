@@ -2,7 +2,7 @@
 // Run: node --experimental-strip-types --test tests/monthly-report.test.mjs   (no network, no email)
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { fileURLToPath } from 'node:url';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 import path from 'node:path';
 import { isTestAccount } from '../supabase/functions/_shared/test-accounts.js';
 
@@ -23,7 +23,7 @@ globalThis.fetch = async (url, opts = {}) => {
   if (p === 'activity_log') return ok(null);
   throw new Error('unhandled ' + p);
 };
-const mod = await import(path.join(root, 'supabase/functions/monthly-report/index.ts'));
+const mod = await import(pathToFileURL(path.join(root, 'supabase/functions/monthly-report/index.ts')).href);
 const call = async (qs = '') => (await handler(new Request(`https://fn.test/monthly-report?secret=radar_7Kq3mZ9pX2vL8nT&month=2026-11${qs}`))).json();
 const fresh = () => { cfg = {}; sends = []; resendReply = () => new Response('{"id":"e1"}', { status: 200 }); accounts = [acct('Olivier Attia', 'o@example.test', 'xTVW0K1qKi', 500), acct('zzTestPrio1', 'zz@example.test', 'zzkey', 2600)]; };
 
