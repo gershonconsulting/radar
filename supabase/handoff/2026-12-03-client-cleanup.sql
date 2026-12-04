@@ -53,7 +53,11 @@ begin
 
   -- Recover distinct legacy sources. Keep discovery held pending Juliana's review.
   update public.sources src set owner_key='vlsBroneZp',discover_pending=false,discover_held=true
-  where src.owner_key='XdlrntJsNt' and not exists(
+  where src.owner_key='XdlrntJsNt'
+    and not(src.name ~ '^[0-9]+$' and exists(
+      select 1 from public.sources named where named.owner_key=src.owner_key
+        and named.org_id=src.org_id and named.name !~ '^[0-9]+$'))
+    and not exists(
     select 1 from public.sources dst where dst.owner_key='vlsBroneZp'
       and (lower(dst.name)=lower(src.name) or
            (nullif(src.org_id,'') is not null and dst.org_id=src.org_id)));
@@ -89,3 +93,4 @@ begin
 end;
 $cleanup$;
 commit;
+
