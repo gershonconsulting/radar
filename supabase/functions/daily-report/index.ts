@@ -30,7 +30,7 @@ import { sendResend } from '../_shared/resend.ts';
 import { gaSubject, clientOf, personOf } from '../_shared/ga-subject.js';
 import { isTestAccount } from '../_shared/test-accounts.js';
 
-const REPORT_VERSION = 'v10.5';
+const REPORT_VERSION = 'v10.6';
 const SB_URL = Deno.env.get('SUPABASE_URL')!;
 const SB_KEY = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!;
 const CRON_SECRET = 'radar_7Kq3mZ9pX2vL8nT';
@@ -363,14 +363,34 @@ async function loadRecipients(): Promise<Array<{ owner_key: string; email: strin
 /* ---------- verdicts ---------- */
 type Verdict = { level: 'critical' | 'warn' | 'ok'; title: string; body: string };
 
-function jobVerdict(s: any, fleet: OwnerDay[] = [], issues: string[] = [], cap: number | null = null, weekend = false): Verdict {
-  const v = jobVerdictBase(s, fleet, cap, weekend);
+function jobVerdict(s: any, fleet: OwnerDay[] = [], issues: string[] = [], cap: number | null = null, weekend = false, act: any = {}): Verdict {
+  const v = collectionDiagnosis(s, act) || jobVerdictBase(s, fleet, cap, weekend);
   if (v.title.startsWith('Weekend')) return v;   // v9.4: dead bridges still listed under "Needs attention"
   // v9 (b): never green while there are 429/401s in the log (v9.5: dead bridges no longer count).
   if (v.level === 'ok' && issues.length) {
     return { level: 'warn', title: v.title.replace('Radar did its job', 'Radar collected, but needs attention'), body: `${v.body} ${issues.map(i => `❌ ${i}.`).join(' ')}` };
   }
   return v;
+}
+// Diagnose from recorded evidence; never describe an unattempted search as an exhausted bridge.
+export function collectionDiagnosis(s: any, act: any = {}): Verdict | null {
+  if ((+s.new_targets || 0) > 0 || (+s.saved || 0) > 0 || (+s.best_saved || 0) > 0) return null;
+  if (s.total_sources === 0 && s.total_bridges === 0) return {
+    level: 'critical', title: 'Setup incomplete — no sources or bridges',
+    body: 'There is nothing configured to search. Validate the account’s customer search, add source companies and usable bridges, and check its Sales Navigator output list before retrying.'
+  };
+  const held = Array.isArray(act.gate_held) ? act.gate_held.filter(Boolean) : [];
+  if (held.length) return {
+    level: 'warn', title: 'Collection held — review the recorded restriction',
+    body: `The extension recorded: ${held.join(', ')}. Review the account and its collection controls before resuming; repeated syncs do not resolve a safety hold.`
+  };
+  if ((+s.runs || 0) > 0 && act.pages_read != null && +act.pages_read === 0) return {
+    level: 'warn', title: 'Radar ran, but no search page was read',
+    body: (+act.not_connected || 0) > 0
+      ? `${act.not_connected} bridges were reported as not connected. Verify usable first-degree bridges and invitation status; no completed search is evidence that the network is exhausted.`
+      : 'Check the extension log, usable bridges, search configuration and collection limits. The available evidence does not show that any prospect search completed.'
+  };
+  return null;
 }
 function jobVerdictBase(s: any, fleet: OwnerDay[], cap: number | null = null, weekend = false): Verdict {
   // Judge the day on the BEST run, not the sum. A second, dead browser reporting 0/0 must never
@@ -433,7 +453,7 @@ function jobVerdictBase(s: any, fleet: OwnerDay[], cap: number | null = null, we
 function extVerdict(s: any, latest: string): Verdict {
   const running = s.ext_version ? String(s.ext_version) : null;
   if (!running) {
-    return { level: 'warn', title: `Chrome extension needs upgrading — move to v${latest}`, body: `The installed extension never reports its version, which means it is older than v${FALLBACK_LATEST_EXT} (the first build that does). Open chrome://extensions, load the latest Radar build and click Reload. Until then this report cannot confirm which version is collecting for you.` };
+    return { level: 'warn', title: 'Chrome extension version not confirmed', body: `No extension version was recorded. This can mean no collector has reported, the account binding is wrong, or the build is old. Check the collector browser and compare its version with the published v${latest}; a missing version alone does not prove an upgrade is needed.` };
   }
   const d = cmpVer(running, latest);
   if (d < 0) {
@@ -775,12 +795,12 @@ Deno.serve(async (req: Request): Promise<Response> => {
       const problems: string[] = Array.isArray(s.problems) ? s.problems : [];
       const issues = healthIssues(s, await httpErrors(r.owner_key, start, end, problems));
       const weekend = isWeekend(dayYmd);
-      const job = jobVerdict(s, fleet, issues, cap, weekend);
+      const act = await extActivity(r.owner_key, start, end);
+      const job = jobVerdict(s, fleet, issues, cap, weekend, act);
       const ext = extVerdict(s, latestExt);
       const browsers = browsersVerdict(s, latestExt);
       let prevRef: PrevRef = null;
       try { prevRef = await lastRunDay(r.owner_key, dayYmd); } catch (_e) { prevRef = null; /* falls back to the 7-day average */ }
-      const act = await extActivity(r.owner_key, start, end);
       const to = toOverride || cfg.report_email || r.email;
       const html = buildHtml(r.display_name || '', s, dayYmd, job, ext, browsers, prevRef, fleet, issues, r.owner_key, act, greetingLine(r.display_name || '', to, r.email));
 

@@ -1,12 +1,12 @@
 // tests/li-health.test.mjs — li-health edge function (tasks #39 daily signal check and #11 weekly grade, moved into Radar).
 // Run: node --experimental-strip-types tests/li-health.test.mjs   (Node 22+; no network, no Supabase, no email)
 import assert from 'node:assert/strict';
-import { fileURLToPath } from 'node:url';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 import path from 'node:path';
 
 const root = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
-const L = await import(path.join(root, 'supabase/functions/_shared/li-health-logic.ts'));
-const R = await import(path.join(root, 'supabase/functions/li-health/report.ts'));
+const L = await import(pathToFileURL(path.join(root, 'supabase/functions/_shared/li-health-logic.ts')).href);
+const R = await import(pathToFileURL(path.join(root, 'supabase/functions/li-health/report.ts')).href);
 let passed = 0;
 const t = (name, fn) => Promise.resolve().then(fn).then(() => { passed++; }, (e) => { console.error('FAIL', name); throw e; });
 

@@ -1,7 +1,7 @@
 // tests/daily-report-dedup.test.mjs - daily-report: no-run mails share the one-per-account-per-day guard; test accounts get no report (2026-12-02).
 // Run: node --experimental-strip-types tests/daily-report-dedup.test.mjs   (Node 22+; no network, no email)
 import assert from 'node:assert/strict';
-import { fileURLToPath } from 'node:url';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 import path from 'node:path';
 
 const root = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
@@ -61,7 +61,7 @@ globalThis.fetch = async (url, opts = {}) => {
   throw new Error('unhandled ' + p);
 };
 
-const mod = await import(path.join(root, 'supabase/functions/daily-report/index.ts'));
+const mod = await import(pathToFileURL(path.join(root, 'supabase/functions/daily-report/index.ts')).href);
 async function send(over, resend) {
   S = scenario({ ...over, resend });
   const res = await handler(new Request(`https://fn.test/daily-report?secret=radar_7Kq3mZ9pX2vL8nT&date=${S.date}${over.qs || ''}`));
