@@ -43,6 +43,8 @@ export async function handler(req: Request,now=new Date()) {
   if(!secret || !sameSecret(String(b.secret||''),secret)) return json({error:'forbidden'},403);
   if((b.mode!=='daily' && b.mode!=='weekly') || Object.keys(b).some(k=>!['mode','secret','dry'].includes(k))) return json({error:'daily or weekly mode only; no recipient or date overrides'},400);
   const mode=b.mode, win=reportWindow(mode,now), unavailable: string[]=[];
+  // Olivier 2026-12-07: "Don't create report for week-ends." No daily fleet report on a Saturday or Sunday (New York).
+  if(mode==='daily' && [0,6].includes(new Date(nyDay(now)+'T12:00:00Z').getUTCDay())) return json({sent:false,skipped:'weekend',mode,day:nyDay(now)});
   const gates = new Map<string,string>();
   try {
     const token=await vault('li_health_bridge_token');
