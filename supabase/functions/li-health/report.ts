@@ -12,7 +12,7 @@ import { gaSubject, clientOf, personOf } from '../_shared/ga-subject.js';
  * (key li_safety_grade, owner_key = gate account_key; estate under owner_key '_estate').
  */
 import {
-  accountKeyOf, classifyDaily, cmpVersion, countsByOwner, estateGrade, esc, GRADE_COLOURS, gradeAccount, H, isTemplate,
+  accountKeyOf, classifyDaily, cmpVersion, countsByOwner, dailyLevel, estateGrade, esc, GRADE_COLOURS, gradeAccount, H, isTemplate, LEVEL_COLOURS,
   KNOWN_SILENT, monD, nyDate, ownerKeyOf, pauseNote11, pauseNote39, RUNBOOK_DAILY_CEILING, statusFor, subjectMark,
   trendOf, type GateAccount, type Refusal,
 } from '../_shared/li-health-logic.ts';
@@ -126,20 +126,27 @@ export async function runDaily(d: Deps) {
     : a.lock ? 'Check the account with the user before any further automation.'
     : a.silent ? 'Ask the user whether LinkedIn shows a warning; a sudden stop after heavy use is how a lock looks from the inside.'
     : 'Watch: 429 is the stage before 401. Consider lowering the cap.';
-  const blocks = cls.attention.map((a) => `<tr><td style="padding:12px 0;border-top:1px solid #e2e8f0;font-size:14px;line-height:1.55;">
-<b>${esc(a.label)}</b> <span style="color:#4f5c60;font-size:12px;">${esc(a.account_key)} · owner ${esc(a.owner_key)} · gate ${esc(a.status)}</span><br>
+  // three colours only: red = bad, orange = not good, green = OK
+  const ordered = [...cls.attention].sort((a, b) => (dailyLevel(a) === dailyLevel(b) ? 0 : dailyLevel(a) === 'red' ? -1 : 1));
+  const nRed = ordered.filter((a) => dailyLevel(a) === 'red').length, nOrange = ordered.length - nRed;
+  const nGreen = Math.max(0, cls.checked - ordered.filter((a) => a.account_key !== '(no gate key)').length);
+  const top = nRed || unreachable.length ? LEVEL_COLOURS.red : LEVEL_COLOURS.orange;
+  const lt = (k: 'red' | 'orange' | 'green', n: number) => { const c = LEVEL_COLOURS[k]; return `<td align="center" width="33%" bgcolor="${c.bg}" style="background-color:${c.bg};color:${c.fg};padding:8px 4px;font-size:12px;border:2px solid #ffffff;"><b style="font-size:18px;">${n}</b><br>${c.dot} ${c.label}</td>`; };
+  const tiles = cls.checked ? `<tr><td style="padding:0 0 12px;"><table width="100%" cellpadding="0" cellspacing="0"><tr>${lt('red', nRed)}${lt('orange', nOrange)}${lt('green', nGreen)}</tr></table></td></tr>` : '';
+  const blocks = ordered.map((a) => { const c = LEVEL_COLOURS[dailyLevel(a)]; return `<tr><td style="padding:12px 0 12px 12px;border-top:1px solid #e2e8f0;border-left:4px solid ${c.fg};font-size:14px;line-height:1.55;">
+<span style="display:inline-block;background-color:${c.bg};color:${c.fg};font-weight:700;font-size:12px;padding:2px 8px;border-radius:6px;">${c.dot} ${c.label}</span> <b>${esc(a.label)}</b> <span style="color:#4f5c60;font-size:12px;">${esc(a.account_key)} · owner ${esc(a.owner_key)} · gate ${esc(a.status)}</span><br>
 ${a.n401_36h ? `HTTP 401 ×${a.n401_36h} in 36h (${a.n401_7d} in 7d), first ${esc(a.first401)}, last ${esc(a.last401)} UTC<br>` : ''}
 ${a.n429_24h || a.n429_7d ? `HTTP 429 ×${a.n429_24h} in 24h, ${a.n429_7d} in 7d<br>` : ''}
 ${a.lock ? 'Lock wording found in the extension log (36h)<br>' : ''}
 ${a.silent ? `Silent: last gate action ${esc(a.last_action)} (more than 48 working hours)<br>` : ''}
 Last 24h: ${a.v24} actions${a.daily_cap ? ` of a daily cap of ${a.daily_cap}` : ''}<br>
 Paused by this check: <b>${paused.includes(a.account_key) ? 'yes, just now' : a.alreadyPaused ? 'already paused/restricted — unchanged' : 'no'}</b><br>
-<span style="color:#1f6f5c;">Decision owed: ${esc(decision(a))}</span></td></tr>`).join('');
+<span style="color:${c.fg};font-weight:700;">Decision owed: ${esc(decision(a))}</span></td></tr>`; }).join('');
   const unreach = unreachable.length ? `<tr><td style="padding:12px;border:2px solid #b42318;color:#b42318;font-size:14px;"><b>Source not reachable — this is NOT an OK.</b><br>${unreachable.map(esc).join('<br>')}</td></tr>` : '';
-  const html = card(`<tr><td style="border-top:4px solid #b42318;padding:16px 0 8px;font-size:20px;font-weight:700;color:#12211d;">LinkedIn daily signal check — ${esc(date)}</td></tr>${unreach}${blocks}
-<tr><td style="padding:16px 0;color:#4f5c60;font-size:12px;border-top:1px solid #e2e8f0;">Task #39 · now run by the Radar app (Supabase function li-health, mode daily) · 401 = LinkedIn rejected the session (pre-lock); 429 = rate-limited · auto-pause on 401 only, never on 429, never reopened automatically<br><a href="${AIRTABLE}" style="color:#1f6f5c;">${AIRTABLE}</a></td></tr>`);
+  const html = card(`<tr><td style="border-top:4px solid ${top.fg};padding:16px 0 8px;font-size:20px;font-weight:700;color:#12211d;">LinkedIn daily signal check — ${esc(date)}</td></tr>${tiles}${unreach}${blocks}
+<tr><td style="padding:16px 0;color:#4f5c60;font-size:12px;border-top:1px solid #e2e8f0;">Task #39 · now run by the Radar app (Supabase function li-health, mode daily) · 401 = LinkedIn rejected the session (pre-lock); 429 = rate-limited · auto-pause on 401 only, never on 429, never reopened automatically<br><a href="${AIRTABLE}" style="color:#4f5c60;">${AIRTABLE}</a></td></tr>`);
   const text = [`LinkedIn daily signal check — ${date}`, ...unreachable.map((u) => 'SOURCE NOT REACHABLE: ' + u),
-    ...cls.attention.map((a) => `- ${a.label} (${a.account_key}): ${a.reasons.join('; ')}. Paused: ${paused.includes(a.account_key) ? 'yes' : a.alreadyPaused ? 'already' : 'no'}. Decision: ${decision(a)}`),
+    ...ordered.map((a) => `- ${dailyLevel(a) === 'red' ? 'RED' : 'ORANGE'} ${a.label} (${a.account_key}): ${a.reasons.join('; ')}. Paused: ${paused.includes(a.account_key) ? 'yes' : a.alreadyPaused ? 'already' : 'no'}. Decision: ${decision(a)}`),
     '', 'Task #39', AIRTABLE].join('\n');
 
   if (d.dry) return { sent: false, dry: true, subject, html, text, paused, attention: cls.attention };
@@ -277,7 +284,7 @@ export async function runWeekly(d: Deps) {
   const badge = (letter: string, score: number | null, size = 14) => { const c = GRADE_COLOURS[letter] || GRADE_COLOURS['?']; return `<span style="display:inline-block;background-color:${c.bg};color:${c.fg};font-weight:700;font-size:${size}px;padding:${size > 20 ? '10px 18px' : '3px 8px'};border-radius:${size > 20 ? 12 : 6}px;">${esc(letter)}${score != null && size <= 20 ? ' ' + score : ''}</span>`; };
   const bar = (x: Acct) => {
     if (x.v7d == null || !Number(x.weekly_cap)) return `<span style="color:#4a5560;font-size:12px;">no telemetry</span>`;
-    const r = x.v7d / Number(x.weekly_cap), w = Math.min(120, Math.round(120 * r)), col = r > 0.8 ? '#b42318' : r >= 0.6 ? '#8a5a00' : '#0b6b3a';
+    const r = x.v7d / Number(x.weekly_cap), w = Math.min(120, Math.round(120 * r)), col = r > 0.8 ? LEVEL_COLOURS.red.fg : r >= 0.6 ? LEVEL_COLOURS.orange.fg : LEVEL_COLOURS.green.fg;
     return `<table cellpadding="0" cellspacing="0"><tr><td width="120" bgcolor="#eceff2" style="background-color:#eceff2;width:120px;height:8px;"><div style="width:${w}px;height:8px;background-color:${col};"></div></td><td style="padding-left:6px;font-size:12px;">${x.v7d}/${x.weekly_cap}</td></tr></table>`;
   };
   const answers = (x: Acct) => (!x.n401 && !x.n429 ? `<span style="color:#0b6b3a;">0 refusals</span>` : `<span style="color:${x.n401 ? '#b42318' : '#b04a00'};">${[x.n429 ? `${x.n429}× 429` : '', x.n401 ? `${x.n401}× 401` : ''].filter(Boolean).join(' · ')} (last ${esc(String(x.last401 || x.last429 || '').slice(0, 10))})</span>`);
@@ -286,7 +293,7 @@ export async function runWeekly(d: Deps) {
 <tr><td style="font-size:12px;color:#4a5560;padding-bottom:10px;">Task #11 · LinkedIn Safety · Monday ${esc(date)}</td></tr>
 <tr><td style="padding:8px 0 14px;"><table cellpadding="0" cellspacing="0"><tr><td>${badge(estate.letter, estate.score, 44)}</td><td style="padding-left:16px;font-size:15px;line-height:1.5;"><b style="font-size:22px;">${estate.score ?? '?'}/100</b> <span style="color:#4f5c60;">${esc(estateTrend)}</span><br>${esc(shown[0] ? shown[0].text : 'No warnings this week: no LinkedIn refusals and usage within caps.')}</td></tr></table></td></tr>
 <tr><td><table width="100%" cellpadding="0" cellspacing="0"><tr>${tile('A–B', tiles.AB, 'A')}${tile('C', tiles.C, 'C')}${tile('D', tiles.D, 'D')}${tile('F', tiles.F, 'F')}${tile('?', tiles.Q, '?')}<td align="center" style="padding:8px 4px;font-size:12px;color:#12211d;"><b style="font-size:18px;">${list.length}</b><br>accounts checked</td></tr></table></td></tr>
-<tr><td style="padding-top:14px;">${shown.length ? `<div style="border:2px solid #b42318;padding:10px 14px;font-size:14px;line-height:1.55;"><b style="color:#b42318;">⚠ Warnings</b><br>${shown.map((w) => `${w.level === 'red' ? '🔴' : '🟠'} ${esc(w.text)}`).join('<br>')}</div>` : `<div style="border:2px solid #0b6b3a;padding:10px 14px;color:#0b6b3a;font-size:14px;"><b>No warnings this week</b></div>`}</td></tr>
+<tr><td style="padding-top:14px;">${shown.length ? `<div style="border:2px solid ${reds ? LEVEL_COLOURS.red.fg : LEVEL_COLOURS.orange.fg};padding:10px 14px;font-size:14px;line-height:1.55;"><b style="color:${reds ? LEVEL_COLOURS.red.fg : LEVEL_COLOURS.orange.fg};">⚠ Warnings</b><br>${shown.map((w) => `${w.level === 'red' ? '🔴' : '🟠'} ${esc(w.text)}`).join('<br>')}</div>` : `<div style="border:2px solid #0b6b3a;padding:10px 14px;color:#0b6b3a;font-size:14px;"><b>No warnings this week</b></div>`}</td></tr>
 <tr><td style="padding-top:14px;font-size:14px;line-height:1.55;"><b style="font-size:16px;">Recommendations</b><ol style="margin:6px 0 0;padding-left:20px;">${recShow.map((r) => `<li style="margin-bottom:6px;"><b>${esc(r.action)}</b><br><span style="color:#4f5c60;">Who: ${esc(r.who)} · Effect: ${esc(r.effect)}</span>${r.reply ? `<br><span style="display:inline-block;background-color:#eceff2;padding:2px 8px;border-radius:10px;font-size:12px;">${esc(r.reply)}</span>` : ''}</li>`).join('') || '<li>Nothing to change this week.</li>'}</ol></td></tr>
 <tr><td style="padding-top:14px;"><table width="100%" cellpadding="6" cellspacing="0" style="font-size:13px;border-collapse:collapse;">
 <tr style="color:#4f5c60;font-size:12px;"><td>Grade</td><td>Account</td><td>Status</td><td>This week's usage</td><td>LinkedIn answers</td></tr>
@@ -296,7 +303,7 @@ ${noGate.length ? `<tr><td style="padding-top:14px;font-size:14px;"><b>Not in th
 <tr><td style="padding-top:18px;border-top:1px solid #e2e8f0;font-size:11px;color:#4a5560;line-height:1.5;">Sources: ${esc(sources.join(', ') || 'none')} · unavailable: ${esc(unavailable.join('; '))}<br>
 Writes: ${pausedNow.length ? 'auto-paused ' + esc(pausedNow.join(', ')) : 'no pauses'}; grades stored for next week's trend (Radar config li_safety_grade).<br>
 Gate blocks this week: ${esc(list.filter((x) => x.denies.length).map((x) => `${x.key}: ${x.denies.join(', ')}`).join(' | ') || 'none')}<br>
-<a href="${AIRTABLE}" style="color:#1f6f5c;">${AIRTABLE}</a><br>Task #11 · run by the Radar app (Supabase function li-health, mode weekly) · grading rules: A 90+ · B 80+ · C 70+ · D 50+ · F below 50</td></tr>`);
+<a href="${AIRTABLE}" style="color:#4f5c60;">${AIRTABLE}</a><br>Task #11 · run by the Radar app (Supabase function li-health, mode weekly) · grading rules: A 90+ · B 80+ · C 70+ · D 50+ · F below 50</td></tr>`);
   const text = [`Task #11 · LinkedIn Safety · Monday ${date}`, `Estate grade ${estate.letter} (${estate.score ?? '?'}) ${estateTrend}`, '',
     'Warnings:', ...(shown.length ? shown.map((w) => `${w.level === 'red' ? 'RED' : 'ORANGE'} ${w.text}`) : ['none']), '',
     'Recommendations:', ...recShow.map((r, i) => `${i + 1}. ${r.action} — Who: ${r.who} · Effect: ${r.effect}${r.reply ? ' · ' + r.reply : ''}`), '',

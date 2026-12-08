@@ -171,6 +171,24 @@ await t('#39 handler: gate not configured is reported, and dry run sends/writes 
   assert.equal(r.dry, true); assert.equal(f.calls.sent.length, 0);
   assert.ok(r.text.includes('GATE_DB_URL is not set'));
 });
+await t('three colours only: red = bad, orange = not good, green = OK', async () => {
+  const RED = '#b42318', ORANGE = '#b04a00', GREEN = '#0b6b3a';
+  assert.deepEqual([L.LEVEL_COLOURS.red.fg, L.LEVEL_COLOURS.orange.fg, L.LEVEL_COLOURS.green.fg], [RED, ORANGE, GREEN]);
+  assert.equal(L.dailyLevel({ n401_36h: 1, lock: false }), 'red'); assert.equal(L.dailyLevel({ n401_36h: 0, lock: true }), 'red');
+  assert.equal(L.dailyLevel({ n401_36h: 0, lock: false }), 'orange');
+  assert.deepEqual(L.GRADE_COLOURS.C, L.GRADE_COLOURS.D, 'C and D share orange'); assert.equal(L.GRADE_COLOURS.A.fg, GREEN); assert.equal(L.GRADE_COLOURS.F.fg, RED);
+  // lock wording on a paused account (the 2026-12-07 email): red bar, red decision line, never green
+  const lock = fakeDeps({ dry: true, radar: { lock36h: [{ owner_key: 'AAA' }] }, gate: { gateAccounts39: [acct('radar-AAA', 'paused'), acct('radar-BBB')], gateVolume39: [{ account_key: 'radar-AAA', last_action: iso(1), v24: 26 }, { account_key: 'radar-BBB', last_action: iso(1), v24: 5 }] } });
+  const h1 = (await R.runDaily(lock.deps)).html;
+  assert.ok(h1.includes(`border-top:4px solid ${RED}`)); assert.ok(h1.includes(`<span style="color:${RED};font-weight:700;">Decision owed`));
+  assert.ok(h1.includes('🔴 Bad') && h1.includes('<b style="font-size:18px;">1</b><br>🟢 OK'), 'tiles: 1 bad, 1 OK');
+  assert.ok(!h1.includes('#1f6f5c') && !h1.includes('#8a5a00'), 'no fourth colour');
+  // 429s only: orange bar and orange decision line
+  const slow = fakeDeps({ dry: true, radar: { refusals24h: [{ owner_key: 'AAA', http_status: '429', n: 12, first_ev: iso(5), last_ev: iso(2) }] }, gate: { gateAccounts39: [acct('radar-AAA')], gateVolume39: [{ account_key: 'radar-AAA', last_action: iso(1), v24: 10 }] } });
+  const r2 = await R.runDaily(slow.deps);
+  assert.ok(r2.html.includes(`border-top:4px solid ${ORANGE}`) && r2.html.includes(`<span style="color:${ORANGE};font-weight:700;">Decision owed`));
+  assert.ok(r2.text.includes('- ORANGE '));
+});
 await t('#11 handler: one summary email, grades, trend storage', async () => {
   const f = fakeDeps({
     gate: {
