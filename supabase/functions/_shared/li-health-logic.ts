@@ -170,9 +170,23 @@ export function letterFor(score: number | null): string {
   return score >= 90 ? 'A' : score >= 80 ? 'B' : score >= 70 ? 'C' : score >= 50 ? 'D' : 'F';
 }
 export const GRADE_COLOURS: Record<string, { fg: string; bg: string }> = {
-  A: { fg: '#0b6b3a', bg: '#e3f5ea' }, B: { fg: '#0b6b3a', bg: '#e3f5ea' }, C: { fg: '#8a5a00', bg: '#fff4d6' },
+  A: { fg: '#0b6b3a', bg: '#e3f5ea' }, B: { fg: '#0b6b3a', bg: '#e3f5ea' }, C: { fg: '#b04a00', bg: '#ffe6d5' },
   D: { fg: '#b04a00', bg: '#ffe6d5' }, F: { fg: '#b42318', bg: '#fde4e1' }, '?': { fg: '#4a5560', bg: '#eceff2' },
 };
+/**
+ * The three status colours used by every LinkedIn safety email (Olivier, 2026-12-08):
+ * red = bad, orange = not good, green = OK. Nothing else carries a status colour.
+ */
+export type Level = 'red' | 'orange' | 'green';
+export const LEVEL_COLOURS: Record<Level, { fg: string; bg: string; label: string; dot: string }> = {
+  red: { fg: '#b42318', bg: '#fde4e1', label: 'Bad', dot: '🔴' },
+  orange: { fg: '#b04a00', bg: '#ffe6d5', label: 'Not good', dot: '🟠' },
+  green: { fg: '#0b6b3a', bg: '#e3f5ea', label: 'OK', dot: '🟢' },
+};
+/** Daily check: a 401 or lock wording is red (LinkedIn pushed back); silence or 429s are orange. */
+export function dailyLevel(a: { n401_36h: number; lock: boolean }): Level {
+  return a.n401_36h > 0 || a.lock ? 'red' : 'orange';
+}
 /** Task #11 scoring formula, verbatim: start at 100 and subtract; caps for restricted (30) and paused (60). */
 export function gradeAccount(g: GradeInput): Grade {
   const p: string[] = [];
