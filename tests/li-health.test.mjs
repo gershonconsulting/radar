@@ -7,6 +7,7 @@ import path from 'node:path';
 const root = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
 const L = await import(pathToFileURL(path.join(root, 'supabase/functions/_shared/li-health-logic.ts')).href);
 const R = await import(pathToFileURL(path.join(root, 'supabase/functions/li-health/report.ts')).href);
+const GS = await import(pathToFileURL(path.join(root, 'supabase/functions/_shared/ga-subject.js')).href);
 let passed = 0;
 const t = (name, fn) => Promise.resolve().then(fn).then(() => { passed++; }, (e) => { console.error('FAIL', name); throw e; });
 
@@ -156,9 +157,25 @@ await t('#39 handler: 401 -> pause + one email with the right sender, recipient,
   assert.equal(m.key, 'li-daily-39-2026-11-24');
   assert.equal(m.payload.from, 'GC LinkedIn Safety <alerts@gershon.ai>');
   assert.deepEqual(m.payload.to, ['report@gershonconsulting.com']);
-  assert.equal(m.payload.subject, 'Safety by Gershon.AI - Jane Client - LinkedIn daily check 2026-11-24 - Jane Client · ⚠ HTTP 401 from LinkedIn, auto-paused');
+  // unknown person -> never in the CLIENT slot (the person goes in the Major elements)
+  assert.equal(m.payload.subject, 'Safety by Gershon.AI - All clients - LinkedIn daily check 2026-11-24 - Jane Client · ⚠ HTTP 401 from LinkedIn, auto-paused');
   assert.ok(m.payload.html.includes('Task #39') && m.payload.text.includes('Task #39'));
   assert.ok(m.payload.html.includes('https://airtable.com/appFhB17PkHQDqTlh'));
+});
+await t('#39 handler: a known person (even "Dr. Brone …") maps to the company, never a person, in the CLIENT slot', async () => {
+  const one = async (name) => {
+    const f = fakeDeps({
+      dry: true,
+      radar: { refusals36h: [{ owner_key: 'AAA', http_status: '401', n: 1, first_ev: iso(5), last_ev: iso(5) }], loginOf: [{ owner_key: 'AAA', name }] },
+      gate: { gateAccounts39: [acct('radar-AAA')], gateVolume39: [{ account_key: 'radar-AAA', last_action: iso(1), v24: 3 }] },
+    });
+    return (await R.runDaily(f.deps)).subject;
+  };
+  assert.match(await one('Dr. Brone …'), /^Safety by Gershon\.AI - Valos - LinkedIn daily check 2026-11-24 - Dr\. Brone … · ⚠ /);
+  assert.match(await one('Olivier Attia'), /^Safety by Gershon\.AI - Gershon Consulting - /);
+  assert.match(await one('Unknown Person'), /^Safety by Gershon\.AI - All clients - /);
+  assert.equal(GS.clientOfStrict(['Anne (Altavia)']), 'Altavia');
+  assert.equal(GS.clientOfStrict(['x', 'y@meteorbiotech.com']), 'Meteor Biotech');
 });
 await t('#39 handler: Radar DB unreachable must email, never stay quiet', async () => {
   const f = fakeDeps({ radarDown: true, gate: { gateAccounts39: [acct('radar-AAA')] } });
