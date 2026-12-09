@@ -1,4 +1,4 @@
-import { gaSubject, clientOf, personOf } from '../_shared/ga-subject.js';
+import { gaSubject, clientOfStrict, personOf } from '../_shared/ga-subject.js';
 /**
  * li-health — the two LinkedIn safety reports, moved from Claude scheduled tasks into Radar (2026-11-24).
  *   runDaily  = task #39 "LinkedIn daily signal check (401 auto-pause)" — silent when nothing is found.
@@ -107,7 +107,12 @@ export async function runDaily(d: Deps) {
     try { const r = await d.gate(SQL.pause, [a.account_key, note]); if (r.length) { paused.push(a.account_key); a.reasons.push('auto-paused now'); } }
     catch (e) { a.reasons.push('auto-pause FAILED: ' + (e as Error).message); unreachable.push(`pause of ${a.account_key} failed`); }
   }
-  for (const a of cls.attention) a.label = await nameOf(d, a.owner_key, a.label);
+  const clientKeys: Record<string, string[]> = {};
+  for (const a of cls.attention) {
+    clientKeys[a.account_key] = [a.label, a.account_key, a.owner_key];
+    a.label = await nameOf(d, a.owner_key, a.label);
+    clientKeys[a.account_key].unshift(a.label);
+  }
 
   const somethingFound = cls.attention.length > 0 || unreachable.length > 0;
   const summary = `${cls.checked} accounts checked, no LinkedIn-side refusals, no new silent accounts`;
@@ -119,7 +124,7 @@ export async function runDaily(d: Deps) {
   else if (cls.attention.length === 1 && unreachable.length === 0) {
     const a = cls.attention[0];
     const what = a.n401_36h ? `HTTP 401 from LinkedIn${paused.includes(a.account_key) ? ', auto-paused' : a.alreadyPaused ? ' (already paused)' : ''}` : a.lock ? 'lock wording in the log' : a.silent ? 'silent for 48+ working hours' : `${a.n429_24h}× HTTP 429 in 24h`;
-    subject = gaSubject('Safety', clientOf(a.label, a.account_key), `LinkedIn daily check ${date}`, [personOf(a.label), `⚠ ${what}`]);
+    subject = gaSubject('Safety', clientOfStrict(clientKeys[a.account_key] || [a.label, a.account_key]), `LinkedIn daily check ${date}`, [personOf(a.label), `⚠ ${what}`]);
   } else subject = gaSubject('Safety', 'All clients', `LinkedIn daily check ${date}`, [`⚠ ${cls.attention.length + (unreachable.length ? 1 : 0)} accounts need attention`]);
 
   const decision = (a: any) => a.n401_36h ? 'Ask the user to confirm the account is clear; keep it paused until the extension stops logging 401s, then reopen below the previous ceiling.'
