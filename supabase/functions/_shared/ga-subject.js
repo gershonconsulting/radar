@@ -33,6 +33,24 @@ export function clientOf(...keys) {
   return clean(keys.find((k) => clean(k))) || 'Gershon Consulting';
 }
 
+/** Like clientOf, but NEVER returns a person: titles (Dr., Prof.) and trailing ellipses are ignored,
+ *  a truncated name matches a known person by prefix, and an unknown account gives `fallback`. */
+export function clientOfStrict(keys, fallback = 'All clients') {
+  const list = (Array.isArray(keys) ? keys : [keys]).map(clean).filter(Boolean);
+  const known = new Set(CLIENTS.map(([c]) => c));
+  for (const k of list) {
+    const base = k.replace(/\(([^)]+)\)\s*$/, '($1)');
+    const r = clientOf(base);
+    if (known.has(r) || /\([^)]+\)\s*$/.test(base)) return r;
+    const n = k.replace(/\(([^)]*)\)\s*$/, '').replace(/^(dr|prof|mr|mrs|ms)\.?\s+/i, '').replace(/[….]+$/, '').trim().toLowerCase();
+    if (!n) continue;
+    const r2 = clientOf(n);
+    if (known.has(r2)) return r2;
+    if (n.length >= 5) for (const [company, ids] of CLIENTS) if (ids.some((id) => !id.includes('@') && !id.includes('.') && id.replace(/^dr\.\s+/, '').startsWith(n))) return company;
+  }
+  return fallback;
+}
+
 /** Person label without a trailing "(Company)". */
 export function personOf(label) { return clean(label).replace(/\s*\([^)]*\)\s*$/, ''); }
 
