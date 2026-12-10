@@ -2,7 +2,7 @@
 // Run: node --experimental-strip-types tests/daily-report.test.mjs   (Node 22+; no network, no Supabase, no email)
 // Deno and fetch are stubbed; the handler is called with ?dry=1, which returns the HTML + X-Report-Subject.
 import assert from 'node:assert/strict';
-import { fileURLToPath } from 'node:url';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 import path from 'node:path';
 
 const root = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
@@ -62,7 +62,7 @@ globalThis.fetch = async (url, opts = {}) => {
   throw new Error('unhandled ' + p);
 };
 
-const mod = await import(path.join(root, 'supabase/functions/daily-report/index.ts'));
+const mod = await import(pathToFileURL(path.join(root, 'supabase/functions/daily-report/index.ts')).href);
 assert.equal(typeof handler, 'function', 'Deno.serve handler registered');
 
 async function run(over) {
@@ -96,7 +96,7 @@ assert.equal(r.subject, 'Radar by Gershon.AI - Gershon Consulting - Daily report
 assert.match(r.html, /That is the daily cap: the extension takes at most 20 new prospects a day/);
 assert.match(r.html, /Chrome extension up to date \(v1\.17\.2\)/);
 assert.doesNotMatch(r.html, /ahead of the published/);
-assert.match(r.html, /daily-report v10\.5/);
+assert.match(r.html, /daily-report v10\.6/);
 assert.match(r.html, /Hi Olivier Attia, here is what Radar did yesterday\./, 'own mailbox: personal greeting');
 assert.match(r.html, /radar\.gershoncrm\.com/);
 assert.match(r.html, /New to Radar \(first seen\)/);
@@ -229,12 +229,12 @@ const solo = { invites_sent: 5 };
 assert.equal(mod.mergeInvites([{ owner_key: 'a', label: 'Ann' }], solo), solo, 'one account: its own numbers');
 
 // ---- Pages side: /api/health exposes latest_ext; the middleware still raises an old LATEST_EXT_VERSION ----
-const ver = await import(path.join(root, 'functions/_lib/version.js'));
-const health = await import(path.join(root, 'functions/api/health.js'));
+const ver = await import(pathToFileURL(path.join(root, 'functions/_lib/version.js')).href);
+const health = await import(pathToFileURL(path.join(root, 'functions/api/health.js')).href);
 const hj = await (await health.onRequestGet({ env: {} })).json();
 assert.equal(hj.latest_ext, ver.LATEST_EXT);
 assert.equal(hj.version, ver.APP_VERSION);
-const mw = await import(path.join(root, 'functions/_middleware.js'));
+const mw = await import(pathToFileURL(path.join(root, 'functions/_middleware.js')).href);
 const page = "<html><head></head><body><script>const LATEST_EXT_VERSION = '1.17.0';</script><a href=\"/radar-extension-v1.17.0.zip\">x</a></body></html>";
 const out = await (await mw.onRequest({
   request: new Request('https://radar.test/app.html'),
@@ -289,4 +289,18 @@ j = await send({ users: two.slice(0, 1), cfg: { ...scenario().cfg, resend_api_ke
 assert.equal(j.sent, 1);
 assert.doesNotMatch(keys[0], /^radar-daily-report\//, '?force=1 is a deliberate re-send: fresh key');
 
-console.log('daily-report v10.3 + /api/health latest_ext: all assertions passed');
+// Production incidents: empty setup and an unattempted search are different from exhausted results.
+assert.match(mod.collectionDiagnosis({ total_sources: 0, total_bridges: 0 }, {}).title, /Setup incomplete/);
+assert.match(mod.collectionDiagnosis({ runs: 1 }, { gate_held: ['account_paused'], pages_read: 0 }).title, /Collection held/);
+assert.match(mod.collectionDiagnosis({ runs: 1 }, { pages_read: 0, not_connected: 174 }).body, /174 bridges/);
+assert.equal(mod.collectionDiagnosis({ runs: 1, new_targets: 5 }, { gate_held: ['account_paused'] }), null, 'do not erase successful production');
+assert.equal(mod.collectionDiagnosis({ runs: 1 }, {}), null, 'missing telemetry is not evidence of zero searches');
+r = await run({ day: { ...scenario().day, new_targets: 0, saved: 0, best_saved: 0, found: 0, best_found: 0, total_sources: 0, total_bridges: 0 } });
+assert.match(r.html, /Setup incomplete/);
+assert.doesNotMatch(r.html, /bridges scraped yesterday simply returned no new people/);
+r = await run({ day: { ...scenario().day, new_targets: 0, saved: 0, best_saved: 0, found: 0, best_found: 0, total_sources: 12, total_bridges: 177 }, ext: { pages_read: 0, not_connected: 174 } });
+assert.match(r.html, /no search page was read/);
+r = await run({ day: { ...scenario().day, ext_version: null } });
+assert.match(r.html, /version not confirmed/);
+assert.doesNotMatch(r.html, /which means it is older/);
+console.log('daily-report v10.6 + /api/health latest_ext: all assertions passed');

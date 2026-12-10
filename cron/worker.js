@@ -178,9 +178,21 @@ async function sendEmail(env, s, rd) {
   return r.text;
 }
 
+/** Saturday or Sunday for a YYYY-MM-DD New York date. */
+export function isWeekendDate(ymd) {
+  const wd = new Date(`${ymd}T12:00:00Z`).getUTCDay();
+  return wd === 0 || wd === 6;
+}
+
 export async function run(env, now = new Date()) {
   const date = nyDate(now);
   const rd = await runDaily(env);
+  // Olivier 2026-12-07: "Don't create report for week-ends." The hub's daily housekeeping
+  // still runs; no EOD report is built or e-mailed on a Saturday or Sunday (New York).
+  if (isWeekendDate(date)) {
+    console.log("EOD report skipped: weekend", date);
+    return { skipped: "weekend", date };
+  }
   const rows = await readHub();
   const s = summarize(rows, date);
   console.log("summary", JSON.stringify({ ...s, byBridge: s.byBridge.length }));

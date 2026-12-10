@@ -1,5 +1,18 @@
 # Changelog
 
+## 1.19.2 — 2026-12-09 — hand-added bridges get read (released together with 1.19.1)
+Bridges added by hand (source "Manual", no Source row) used to fall in the MEDIUM tier behind every high-priority
+source, so the day's prospect number was spent before they were reached (48 of 59 never scraped). Manual now counts
+as high priority unless a Source named "Manual" says otherwise, and inside a tier never-read bridges go first.
+Per-day number unchanged. sync-core.js orderBridges / bridgePriority. tests/manual-bridge-priority.test.mjs
+
+## 1.19.1 — 2026-12-01 — collection consent (released 2026-12-09 as part of 1.19.2)
+Collection starts only after the user accepts a disclosure in the extension popup (consent.js; new worker entry
+service-worker.js wraps sync-core.js). Without acceptance, background fetches, triggers and collection messages are
+blocked (fail closed); on install/update the disclosure opens. Permissions reduced: `tabs` and the Radar host
+permissions removed. After updating, collection pauses on each desktop until someone opens the popup and clicks Accept.
+tests/consent.test.js. Details: PRIORITY0-REVIEW.md
+
 ## 1.19.0 — 2026-11-26 — Personas: reads your Sales Nav "Recommended Leads" once a week
 Every Sales Navigator seat has a system list "Recommended Leads" (~100 people LinkedIn suggests). Once a week
 (first session of the day, not under a LinkedIn hold) the extension reads it with 3 read-only Sales API calls —

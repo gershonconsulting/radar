@@ -639,7 +639,13 @@ async function runSync(opts) {
     // order is still randomized INSIDE each tier so the access pattern keeps varying.
     let prioMap = {};
     try { prioMap = await sourcePriorityMap(); } catch (e) { prioMap = {}; }
-    const allBridges = byPriority(await resolveActiveBridges(), b => prioMap[_normName(b.source)]);
+    // 1.19.2: hand-added ("Manual") bridges have no Source row, so they used to fall into the
+    // medium tier behind every high-priority source and were never reached once the day's
+    // prospect number was spent. They are now high priority, and bridges never read yet go first
+    // inside their tier (see orderBridges). The account's per-day number still caps the day.
+    let cursorsAtStart = {};
+    try { cursorsAtStart = await getCursors(); } catch (e) { cursorsAtStart = {}; }
+    const allBridges = orderBridges(await resolveActiveBridges(), prioMap, cursorsAtStart);
     // PRE-FLIGHT. CONNECTION_OF only works for 1st-degree connections; for anyone else Sales
     // Nav drops the filter and hands back a generic pool. Up to 1.9.0 the only defence was the
     // fingerprint guard, which costs a real scrape per bridge to trigger — 30 bridges burned
@@ -3190,6 +3196,22 @@ function byPriority(arr, getPrio) {
     tiers[r === undefined ? 1 : r].push(x);
   }
   return [].concat(shuffle(tiers[0]), shuffle(tiers[1]), shuffle(tiers[2]));
+}
+// 1.19.2: bridges added by hand carry source 'Manual', which is not a Source row. The user chose
+// those people explicitly, so they rank high unless a Source named "Manual" says otherwise.
+function bridgePriority(b, prioMap) {
+  const k = _normName(b && b.source);
+  const p = (prioMap || {})[k];
+  if (p) return p;
+  return k === 'manual' ? 'high' : undefined;
+}
+// Priority tiers (random inside a tier), and inside each tier the bridges never read yet go first,
+// so a bridge that has never been scraped cannot be starved by ones that were read yesterday.
+function orderBridges(bridges, prioMap, cursors) {
+  const ranked = byPriority(bridges, b => bridgePriority(b, prioMap));
+  const tier = b => { const r = PRIORITY_RANK[String(bridgePriority(b, prioMap) || 'medium').toLowerCase()]; return r === undefined ? 1 : r; };
+  const unread = b => !(cursors && cursors[String(b.urn || '')]) ? 0 : 1;
+  return ranked.map((b, i) => ({ b, i })).sort((x, y) => (tier(x.b) - tier(y.b)) || (unread(x.b) - unread(y.b)) || (x.i - y.i)).map(x => x.b);
 }
 async function sourcePriorityMap() {
   const m = {};
