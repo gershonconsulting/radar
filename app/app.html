@@ -586,6 +586,7 @@ input:focus, select:focus{ outline:none; box-shadow:0 0 0 2px #bfdbfe; }
       <button class="nav-item"        id="nav-howitworks"  onclick="openTour(0)"><span class="ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M9.6 9a2.5 2.5 0 0 1 4.8.9c0 1.7-2.4 2.1-2.4 3.6"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg></span> How Radar works</button>
       <button class="nav-item"        id="nav-extension"   onclick="showView('extension')"><span class="ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 2v6"/><path d="M15 2v6"/><path d="M6 8h12v3a6 6 0 0 1-12 0z"/><path d="M12 17v5"/></svg></span> Extension <span class="nav-count" id="extNavBadge" style="display:none;background:#fee2e2;color:#b91c1c">!</span></button>
       <button class="nav-item"        id="nav-collections" onclick="showView('collections')"><span class="ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M22 12h-6l-2 3h-4l-2-3H2"/><path d="M5.5 5h13l3.5 7v6a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2v-6z"/></svg></span> Collections</button>
+      <button class="nav-item"        id="nav-invitations" onclick="showView('invitations')"><span class="ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M16 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="8.5" cy="7" r="4"/><polyline points="17 11 19 13 23 9"/></svg></span> Invitations</button>
       <button class="nav-item"        id="nav-log"         onclick="showView('log')"><span class="ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="8" y1="13" x2="16" y2="13"/><line x1="8" y1="17" x2="16" y2="17"/><line x1="8" y1="9" x2="10" y2="9"/></svg></span> Log</button>
       <div class="nav-sec">Account</div>
       <button class="nav-item"        id="nav-settings"    onclick="showView('settings')"><span class="ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg></span> Settings</button>
@@ -897,7 +898,31 @@ input:focus, select:focus{ outline:none; box-shadow:0 0 0 2px #bfdbfe; }
     <!-- ===== Collections ===== -->
     <section id="view-collections" class="view">
       <div class="page-head"><h2>Collections</h2><p>When new prospects were retrieved from Sales Navigator, by day.</p></div>
+      <!-- v1.31.0: level-1 bridges at work (GET /api/bridge-stats) -->
+      <div class="stats" id="collBridgeStats">
+        <div class="stat" title="Active bridges you are 1st-degree connected to. Sales Navigator only lets Radar read the network of these."><div class="num" id="bsFirst">–</div><div class="label">Level 1 bridges</div><div class="sub" id="bsFirstSub">of – active bridges</div></div>
+        <div class="stat" title="Level 1 bridges that produced at least one prospect in the last 30 days"><div class="num" id="bsWorking">–</div><div class="label">Level 1 bridges working</div><div class="sub" id="bsWorkingSub">prospects in the last 30 days</div></div>
+        <div class="stat" title="Level 1 bridges with no prospect in the last 30 days"><div class="num" id="bsIdle">–</div><div class="label">Level 1 bridges idle</div><div class="sub">no prospect in 30 days</div></div>
+        <div class="stat clk" onclick="showView('invitations')" title="Bridges that are 2nd / 3rd degree: skipped until they accept an invitation. Click for the invitations."><div class="num" id="bsNotConn">–</div><div class="label">Not connected yet</div><div class="sub" id="bsNotConnSub">2nd / 3rd degree</div></div>
+        <div class="stat clk" onclick="showView('invitations')" title="Invitations to connect sent to bridges, and how many accepted. Click for details."><div class="num" id="bsInvRate">–</div><div class="label">Invitations accepted</div><div class="sub" id="bsInvSub">– invited</div></div>
+      </div>
       <div class="timeline-rail" id="collectionsBody"><div class="empty">No collections yet</div></div>
+    </section>
+
+    <!-- ===== Invitations (v1.31.0) ===== -->
+    <section id="view-invitations" class="view">
+      <div class="page-head"><h2>Invitations</h2><p>Connection invitations Radar sends to bridges you are not connected to yet. Once a bridge accepts, it becomes Level 1 and Radar can collect its network.</p></div>
+      <div class="stats">
+        <div class="stat" title="Distinct bridges that received an invitation to connect"><div class="num" id="ivInvited">–</div><div class="label">Bridges invited</div><div class="sub" id="ivInvitedSub">–</div></div>
+        <div class="stat" title="Invited bridges that accepted (now 1st-degree)"><div class="num" id="ivAccepted">–</div><div class="label">Accepted</div><div class="sub" id="ivAcceptedSub">–</div></div>
+        <div class="stat" title="Accepted ÷ invited"><div class="num" id="ivRate">–</div><div class="label">Acceptance rate</div><div class="sub">accepted ÷ invited</div></div>
+        <div class="stat" title="Invited, no answer yet"><div class="num" id="ivPending">–</div><div class="label">Still pending</div><div class="sub">invited, no answer yet</div></div>
+        <div class="stat" title="2nd-degree bridges not invited yet (from the extension's last run)"><div class="num" id="ivWaiting">–</div><div class="label">Waiting to be invited</div><div class="sub" id="ivWaitingSub">2nd-degree bridges</div></div>
+        <div class="stat" title="Invitations switched on for this account (Settings)"><div class="num" id="ivMode" style="font-size:1.4rem">–</div><div class="label">Invitations</div><div class="sub" id="ivModeSub">–</div></div>
+      </div>
+      <div class="panel"><h3>Recent invitations</h3><div id="ivRecent"><div class="empty">Loading…</div></div></div>
+      <div class="panel" id="ivAllPanel" style="display:none"><h3>All accounts <span class="hint">— admin only</span></h3><div id="ivAll" style="overflow-x:auto"></div></div>
+      <p style="font-size:0.78rem;color:#94a3b8;margin-top:10px">Counted from the Chrome extension's run log, one count per bridge. Level 1 working = a 1st-degree bridge that produced a prospect in the last 30 days.</p>
     </section>
 
     <!-- ===== Log ===== -->
@@ -3287,6 +3312,61 @@ function renderCollections(){
   }).join('');
 }
 
+// ----- v1.31.0: level-1 bridges at work + bridge invitations (GET /api/bridge-stats) -----
+let BRIDGE_STATS = null, BRIDGE_STATS_AT = 0, BRIDGE_STATS_ALL = false;
+async function loadBridgeStats(view){
+  const wantAll = view === 'invitations' && document.getElementById('nav-admin') && document.getElementById('nav-admin').style.display !== 'none';
+  if (!BRIDGE_STATS || Date.now() - BRIDGE_STATS_AT > 60000 || (wantAll && !BRIDGE_STATS_ALL)) {
+    try {
+      const r = await fetch('/api/bridge-stats' + (wantAll ? '?all=1' : ''), { credentials:'same-origin', cache:'no-store' });
+      const j = await r.json();
+      if (j && j.ok) { BRIDGE_STATS = j; BRIDGE_STATS_AT = Date.now(); BRIDGE_STATS_ALL = !!j.accounts; }
+    } catch(e) {}
+  }
+  renderBridgeStats();
+}
+function _bsSet(id, v){ const el = document.getElementById(id); if (el) el.textContent = v; }
+function _bsPct(v){ return v == null ? '–' : (Math.round(v) === v ? v : v.toFixed(1)) + '%'; }
+function _bsDay(iso){ try { return new Date(iso).toLocaleDateString('en-US', { month:'short', day:'numeric' }); } catch(e){ return ''; } }
+function renderBridgeStats(){
+  const j = BRIDGE_STATS; if (!j || !j.account) return;
+  const b = j.account.bridges, iv = j.account.invites;
+  _bsSet('bsFirst', b.first_degree); _bsSet('bsFirstSub', 'of ' + b.active + ' active bridges');
+  _bsSet('bsWorking', b.working); _bsSet('bsWorkingSub', (b.first_degree ? Math.round(100 * b.working / b.first_degree) + '% of level 1 · ' : '') + 'prospects in ' + b.working_days + ' days');
+  _bsSet('bsIdle', b.idle);
+  _bsSet('bsNotConn', b.not_connected); _bsSet('bsNotConnSub', b.second_degree + ' 2nd · ' + b.third_degree + ' 3rd degree');
+  _bsSet('bsInvRate', _bsPct(iv.acceptance_rate)); _bsSet('bsInvSub', iv.accepted + ' of ' + iv.invited + ' invited');
+  _bsSet('ivInvited', iv.invited); _bsSet('ivInvitedSub', iv.sent_7d + ' in the last 7 days');
+  _bsSet('ivAccepted', iv.accepted); _bsSet('ivAcceptedSub', iv.accepted_7d + ' in the last 7 days');
+  _bsSet('ivRate', _bsPct(iv.acceptance_rate)); _bsSet('ivPending', iv.pending);
+  _bsSet('ivWaiting', iv.waiting_to_invite == null ? '–' : iv.waiting_to_invite);
+  _bsSet('ivWaitingSub', (iv.failed || iv.not_possible) ? (iv.failed + ' failed · ' + iv.not_possible + ' not possible') : '2nd-degree bridges');
+  _bsSet('ivMode', iv.mode === 'on' ? 'ON' : iv.mode === 'dry' ? 'TEST' : 'OFF');
+  _bsSet('ivModeSub', iv.linkedin_limit_at ? 'LinkedIn weekly limit hit ' + _bsDay(iv.linkedin_limit_at) : (iv.last_sent_at ? 'last sent ' + _bsDay(iv.last_sent_at) : 'none sent yet'));
+  const rec = document.getElementById('ivRecent');
+  if (rec) {
+    const list = iv.recent || [];
+    const col = { sent:'#0369a1', accepted:'#15803d', failed:'#b91c1c', 'not possible':'#b45309' };
+    rec.innerHTML = !list.length ? '<div class="empty">No invitation yet' + (iv.mode === 'on' ? '' : ' — invitations are switched off for this account (Settings).') + '</div>'
+      : '<table><thead><tr><th style="text-align:left">Date</th><th style="text-align:left">Bridge</th><th style="text-align:left">Source</th><th style="text-align:left">Status</th></tr></thead><tbody>' +
+        list.map(x => '<tr><td>' + esc(_bsDay(x.at)) + '</td><td>' + esc(x.bridge || '—') + '</td><td>' + esc(x.source || '') + '</td><td style="color:' + (col[x.status] || '#475569') + ';font-weight:600">' + esc(x.status) + (x.why ? ' <span style="color:#94a3b8;font-weight:400">(' + esc(x.why) + ')</span>' : '') + '</td></tr>').join('') +
+        '</tbody></table>';
+  }
+  const panel = document.getElementById('ivAllPanel'), all = document.getElementById('ivAll');
+  if (panel && all && j.accounts) {
+    panel.style.display = '';
+    const th = h => '<th style="text-align:right;white-space:nowrap">' + h + '</th>';
+    const td = v => '<td style="text-align:right">' + esc(String(v == null ? '–' : v)) + '</td>';
+    const row = (name, a, bold) => '<tr' + (bold ? ' style="font-weight:700;border-top:2px solid #e2e8f0"' : '') + '><td>' + esc(name) + '</td>' +
+      td(a.bridges.first_degree) + td(a.bridges.working) + td(a.bridges.not_connected) +
+      td(a.invites.mode != null ? a.invites.mode.toUpperCase() : a.invites.accounts_on + ' on') +
+      td(a.invites.invited) + td(a.invites.accepted) + td(_bsPct(a.invites.acceptance_rate)) + td(a.invites.pending) + td(a.invites.waiting_to_invite) + '</tr>';
+    all.innerHTML = '<table><thead><tr><th style="text-align:left">Account</th>' + th('Level 1') + th('Working') + th('Not connected') + th('Invites') + th('Invited') + th('Accepted') + th('Rate') + th('Pending') + th('Waiting') + '</tr></thead><tbody>' +
+      j.accounts.map(a => row(a.name, a)).join('') + row('All accounts', j.totals, true) + '</tbody></table>';
+  }
+}
+
+// ----- Charts -----
 // ----- Charts -----
 function destroyChart(id){ if (CHARTS[id]) { CHARTS[id].destroy(); delete CHARTS[id]; } }
 // Distinct, multi-hue palette so each Source is easy to tell apart (not just blues).
@@ -3455,6 +3535,8 @@ function showView(name){
   if (name === 'referrals') { try { const el = document.getElementById('refLink'); if (el) el.value = buildRefLink(); } catch(e){} }
   // build the growth charts when the Growth view opens
   if (name === 'growth') { try { renderGrowth(); } catch(e){} }
+  // v1.31.0: level-1 bridges + invitation stats
+  if (name === 'collections' || name === 'invitations') { try { loadBridgeStats(name); } catch(e){} }
 }
 
 // ===== Growth (sources / bridges / targets added over time) =====
