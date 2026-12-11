@@ -1,7 +1,7 @@
 -- 2026-12-11 (ext 1.19.3): account-level "first extension run" so the 14-day half-speed period
 -- for new accounts survives a reinstall of the unpacked extension. The extension reads
 -- config first_run_at via hub getConfig and uses the earlier of it and its own local clock.
--- NOT applied automatically: database change, apply only with Olivier's OK.
+-- Applied to production 2026-12-11 with Olivier's OK (20 accounts backfilled).
 
 -- 1) Backfill: earliest extension sync log per account. Never overwrites an existing value.
 insert into config (owner_key, key, value, updated_at)
@@ -22,7 +22,7 @@ begin
   end if;
   return new;
 end $$;
+revoke execute on function radar_stamp_first_run_at() from public, anon, authenticated;
 
-drop trigger if exists trg_radar_stamp_first_run_at on activity_log;
-create trigger trg_radar_stamp_first_run_at after insert on activity_log
+create or replace trigger trg_radar_stamp_first_run_at after insert on activity_log
 for each row execute function radar_stamp_first_run_at();
