@@ -1,5 +1,8 @@
 # Changelog
 
+## 1.19.3 — 2026-12-15 — new-account half limits follow the account
+The 14-day half-speed period for new accounts now uses the account's first extension run (config first_run_at, from the database) when it is earlier than this Chrome's own install date, so reinstalling the unpacked extension no longer restarts it. limits.js. tests/limits.test.js (#89)
+
 ## 1.19.2 — 2026-12-09 — hand-added bridges get read (released together with 1.19.1)
 Bridges added by hand (source "Manual", no Source row) used to fall in the MEDIUM tier behind every high-priority
 source, so the day's prospect number was spent before they were reached (48 of 59 never scraped). Manual now counts
