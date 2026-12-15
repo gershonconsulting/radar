@@ -1,5 +1,5 @@
 // =============================================================
-// Radar - LinkedIn action limits (1.17.2)
+// Radar - LinkedIn action limits (1.17.2, account clock 1.19.3)
 //
 // WHY THIS FILE EXISTS (2026-11-04). David Liese's and Amos Lee's LinkedIn accounts were locked.
 // Both had "daily lead target = 10" in Radar, but nothing in the extension ever read that setting.
@@ -71,7 +71,12 @@ function effectiveLimits(cfg, nowMs, firstRunAt) {
   }
   const pauseUntil = _time(cfg.limits_pause_until);
   const halfUntil  = _time(cfg.limits_half_until);
-  const first      = _time(firstRunAt);
+  // 1.19.3: the new-account clock belongs to the ACCOUNT, not to this Chrome profile. Installs are
+  // unpacked folders, so every update is a remove + load = a fresh 'install' that restarted the
+  // 14 days (Anne / Altavia ran at half limits from 2026-11-10 to 12-11). config first_run_at
+  // (the account's first extension run, from the database) wins when it is earlier.
+  const local = _time(firstRunAt), acct = _time(cfg.first_run_at);
+  const first = local && acct ? Math.min(local, acct) : (local || acct);
   let scale = 1, why = 'defaults';
   if (pauseUntil > now) return { limits: base, scale: 0, paused: true, pauseUntil: new Date(pauseUntil).toISOString(), why: 'paused by Radar until ' + new Date(pauseUntil).toISOString() };
   if (halfUntil > now) { scale = 0.5; why = 'half limits until ' + new Date(halfUntil).toISOString(); }

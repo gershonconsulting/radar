@@ -32,3 +32,9 @@ assert.equal(new Set(pagesRead).size,25,'no page read twice');
 const known=new Set(['a','b']); const sp=L.splitNewProspects([{lead_id:'a'},{lead_id:'c'},{lead_id:'d'},{lead_id:'e'},{lead_id:'c'}],known,2);
 assert.deepEqual([sp.known.length,sp.accepted.map(x=>x.lead_id).join(),sp.overflow.map(x=>x.lead_id).join()],[1,'c,d','e']);
 console.log('limits.js: all assertions passed');
+// 1.19.3: account first_run_at (database) beats a reinstall's fresh local clock
+e=L.effectiveLimits({first_run_at:new Date(T0-30*86400000).toISOString()},T0,new Date(T0-1*86400000).toISOString()); assert.equal(e.scale,1,'old account, fresh reinstall -> full limits');
+e=L.effectiveLimits({first_run_at:new Date(T0-2*86400000).toISOString()},T0,null); assert.equal(e.scale,0.5,'new account, no local clock -> half');
+e=L.effectiveLimits({first_run_at:'garbage'},T0,new Date(T0-3*86400000).toISOString()); assert.equal(e.scale,0.5,'bad config value ignored');
+e=L.effectiveLimits({daily_lead_target:'30',first_run_at:new Date(T0-60*86400000).toISOString()},T0,new Date(T0).toISOString()); assert.equal(e.limits.prospects_per_day,30);
+console.log('limits.js 1.19.3 account clock: passed');
