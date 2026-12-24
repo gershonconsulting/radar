@@ -36,7 +36,9 @@
 // v16: two Sales Nav lists. v15: bridge health/meta. v12: Sales Nav list sync. v10: dedupe leads.
 const SB_URL = Deno.env.get('SUPABASE_URL')!;
 const SB_KEY = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!;
-const INGEST_SECRET = 'radar_7Kq3mZ9pX2vL8nT';
+// The extension's shared value is public by nature (it ships in the Chrome extension); only its fingerprint is kept here.
+const EXT_VALUE_SHA256 = 'b6595f8a31aebdd6db1289ffb2eecdfcaaea266fa9ecad7ec29a0ae77207265c';
+async function extValueOk(v:unknown){const d=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(String(v??'')));return Array.from(new Uint8Array(d)).map(b=>b.toString(16).padStart(2,'0')).join('')===EXT_VALUE_SHA256;}
 const SOLO_OWNER = 'xTVW0K1qKi';
 const BOTDOG_ADD = 'https://api.botdog.co/v1/leads/add_to_campaign';
 const CORS = { 'Access-Control-Allow-Origin':'*','Access-Control-Allow-Methods':'GET,POST,OPTIONS','Access-Control-Allow-Headers':'authorization,apikey,content-type' };
@@ -208,7 +210,7 @@ Deno.serve(async (req)=>{
     }
     if(req.method==='POST'){
       let p:any={};try{p=JSON.parse(await req.text());}catch{return json({ok:false,error:'bad JSON'},400);}
-      if(!server&&p.secret!==INGEST_SECRET)return json({ok:false,error:'unauthenticated'},401);
+      if(!server&&!(await extValueOk(p.secret)))return json({ok:false,error:'unauthenticated'},401);
       const own=cleanOwner(p.owner);
       if(await accountRetired(own))return json(RETIRED_ACCOUNT,409);
       const a=Array.isArray(p.leads)?'__ingest':(p.action||'');

@@ -43,7 +43,7 @@ assert.match(await hub('owner=OWNERAAAAA&action=getUsers'), /sign in/);
 assert.equal((await handlers.hub(new Request('https://fn.test/hub?action=getUsers', { headers: { 'x-radar-server': 'wrong-wrong-wrong-wrong-wrong-wrong' } }))).status, 401);
 
 // 2. what the extension's public value may write
-const EXT = readFileSync(new URL('../supabase/functions/hub/index.ts', import.meta.url), 'utf8').match(/const INGEST_SECRET = '([^']+)'/)[1];
+const EXT = readFileSync(new URL('../salesnav-radar-extension/sync-core.js', import.meta.url), 'utf8').match(/const INGEST_SECRET = '([^']+)'/)[1];
 for (const action of ['setConfig', 'deleteBridge', 'pushTargetsAll', 'pushTargets', 'inviteUser', 'testKeys', 'addSource', 'setExcluded']) {
   writes = [];
   assert.equal((await post({ secret: EXT, owner: 'OWNERAAAAA', action, botdog_api_key: 'x', urn: 'u', name: 'n' })).status, 403, action);
