@@ -8,13 +8,9 @@
 //               the Chrome extension, so it grants nothing more than this).
 //   getUsers, prospects, key status, settings writes, deletes and cross-account actions are server only.
 // Older versions: see git history of this file.
+import { SOLO_OWNER, extValueOk, botdogAdd, checkKeys } from './keys.ts';
 const SB_URL = Deno.env.get('SUPABASE_URL')!;
 const SB_KEY = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!;
-// The extension's shared value is public by nature (it ships in the Chrome extension); only its fingerprint is kept here.
-const EXT_VALUE_SHA256 = 'b6595f8a31aebdd6db1289ffb2eecdfcaaea266fa9ecad7ec29a0ae77207265c';
-async function extValueOk(v:unknown){const d=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(String(v??'')));return Array.from(new Uint8Array(d)).map(b=>b.toString(16).padStart(2,'0')).join('')===EXT_VALUE_SHA256;}
-const SOLO_OWNER = 'xTVW0K1qKi';
-const BOTDOG_ADD = 'https://api.botdog.co/v1/leads/add_to_campaign';
 const CORS = { 'Access-Control-Allow-Origin':'*','Access-Control-Allow-Methods':'GET,POST,OPTIONS','Access-Control-Allow-Headers':'authorization,apikey,content-type' };
 const NO_OWNER_GET = new Set(['getUsers','getBotdogCampaigns']);
 const APP_ORIGIN_RE = /^https:\/\/(radar\.gershon\.ai|radar\.gershoncrm\.com|[a-z0-9-]+\.gershon-radar\.pages\.dev|gershon-radar\.pages\.dev)$/i;
@@ -90,8 +86,6 @@ const RETIRED_ACCOUNT={success:false,ok:false,saved:false,no_owner:true,error:'a
 function extConfig(c:any){const safe:any={};for(const k in c)if(EXT_CONFIG_RE.test(k))safe[k]=c[k];return safe;}
 function redactConfig(c:any){const safe:any={};for(const k in c){if(k==='team_members')continue;safe[k]=/_api_key$/.test(k)?(c[k]?'set':''):c[k];}return safe;}
 async function writeConfig(o:string,obj:Record<string,unknown>){const now=new Date().toISOString();const rows=Object.entries(obj).filter(([,v])=>v!==undefined&&v!==null).map(([key,value])=>({owner_key:o,key,value:String(value),updated_at:now}));if(rows.length)await sb('config?on_conflict=owner_key,key',{method:'POST',body:JSON.stringify(rows),prefer:'resolution=merge-duplicates,return=minimal'});}
-async function testOne(fn:()=>Promise<boolean>){try{return await fn();}catch(_){return false;}}
-async function botdogAdd(key:string,campaign:string,lead:any){const u=(()=>{let x=String(lead.linkedin_url||'').split('?')[0];try{x=decodeURIComponent(x);}catch(_){}return x;})();if(!/linkedin\.com\/in\//i.test(u))return{skip:true};const r=await fetch(BOTDOG_ADD,{method:'POST',headers:{'Content-Type':'application/json','x-api-key':key},body:JSON.stringify({campaignId:campaign,leads:[{linkedinUrl:u,name:lead.name||undefined,title:lead.title||undefined,company:lead.company||undefined}]})});if(r.status>=200&&r.status<300)return{ok:true};const t=await r.text();return{ok:false,status:r.status,body:t.slice(0,60)};}
 function randKey(){const a='ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789';let s='';const v=crypto.getRandomValues(new Uint8Array(10));for(const x of v)s+=a[x%a.length];return s;}
 function salesnavListId(u:string){return(String(u||'').match(/\/sales\/lists\/people\/(\d+)/)||[])[1]||'';}
 function dedupeLeads(rows:any[]){const byId=new Map<string,any>();for(const r of rows){const prev=byId.get(r.lead_id);if(!prev){byId.set(r.lead_id,r);continue;}const merged:any={...prev};for(const k in r){if(r[k]!==undefined&&r[k]!==null&&r[k]!=='')merged[k]=r[k];}if(prev.collected_date)merged.collected_date=prev.collected_date;byId.set(r.lead_id,merged);}return Array.from(byId.values());}
@@ -363,10 +357,7 @@ Deno.serve(async (req)=>{
         return json({ok:true,saved:true,marked});
       }
       if(a==='setConfig'){const obj:any={botdog_api_key:p.botdog_api_key,resend_api_key:p.resend_api_key,pappers_api_key:p.pappers_api_key,botdog_campaign_id:p.botdog_campaign_id,botdog_bridges_campaign_id:p.botdog_bridges_campaign_id,salesnav_list_url:p.salesnav_list_url,salesnav_bridges_list_url:p.salesnav_bridges_list_url,daily_lead_target:p.daily_lead_target,salesnav_search_template:p.salesnav_search_template};const rows=Object.entries(obj).filter(([,v])=>v!==undefined&&v!==null&&v!=='').map(([key,value])=>({owner_key:own,key,value:String(value),updated_at:new Date().toISOString()}));if(rows.length)await sb('config?on_conflict=owner_key,key',{method:'POST',body:JSON.stringify(rows),prefer:'resolution=merge-duplicates,return=minimal'});return json({saved:true,ok:true});}
-      if(a==='testKeys'){const c=await readConfig(own);let bv=false,rv=false,pv=false;
-        if(c.botdog_api_key)bv=await testOne(async()=>{const r=await fetch('https://api.botdog.co/v1/campaigns',{headers:{'x-api-key':c.botdog_api_key}});return r.status>=200&&r.status<300;});
-        if(c.resend_api_key)rv=await testOne(async()=>{const r=await fetch('https://api.resend.com/domains',{headers:{Authorization:'Bearer '+c.resend_api_key}});return r.status>=200&&r.status<300;});
-        if(c.pappers_api_key)pv=await testOne(async()=>{const r=await fetch('https://api.pappers.fr/v2/recherche?api_token='+enc(c.pappers_api_key)+'&q=a&par_page=1');return r.status!==401&&r.status!==403&&r.status<500;});
+      if(a==='testKeys'){const c=await readConfig(own);const {bv,rv,pv}=await checkKeys(c);
         const now=new Date().toISOString();await writeConfig(own,{botdog_valid:bv,resend_valid:rv,pappers_valid:pv,keys_tested_at:now});
         return json({ok:true,tested:true,botdog_set:!!c.botdog_api_key,resend_set:!!c.resend_api_key,pappers_set:!!c.pappers_api_key,botdog_valid:bv,resend_valid:rv,pappers_valid:pv,tested_at:now});}
       if(a==='pushBridges'){const c=await readConfig(own);const key=c.botdog_api_key;const campaign=p.campaign_id||c.botdog_bridges_campaign_id;if(!key)return json({ok:false,error:'no botdog key in config'},200);if(!campaign)return json({ok:false,error:'no bridges campaign'},200);const rows=await sb(`bridges?owner_key=eq.${enc(own)}&linkedin_url=ilike.*linkedin.com/in/*&botdog_pushed=is.null&select=urn,name,title,linkedin_url,connection&limit=200`);const todo=(rows||[]).filter((b:any)=>!/1st/i.test(b.connection||'')).slice(0,p.cap||50);let pushed=0;const errs:string[]=[];for(const b of todo){const res=await botdogAdd(key,campaign,{linkedin_url:b.linkedin_url,name:b.name,title:b.title});if(res.skip)continue;if(res.ok){await sb(`bridges?owner_key=eq.${enc(own)}&urn=eq.${enc(b.urn)}`,{method:'PATCH',body:JSON.stringify({botdog_pushed:new Date().toISOString()}),prefer:'return=minimal'});pushed++;}else{errs.push(b.urn+':'+res.status+':'+res.body);}}return json({ok:true,pushed,attempted:todo.length,campaign,errors:errs.slice(0,12)});}
