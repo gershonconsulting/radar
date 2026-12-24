@@ -996,23 +996,15 @@ input:focus, select:focus{ outline:none; box-shadow:0 0 0 2px #bfdbfe; }
         <button class="btn-save" onclick="saveSchedule()">Save Schedule</button>
         <div id="schedStatus" style="margin-top:8px;font-size:0.85rem"></div>
       </div>
-      <div class="settings-card">
-        <h2>API Keys <span style="color:#94a3b8;font-weight:400;font-size:0.8rem">(all optional)</span></h2>
-        <p>Saved to the backend, and remembered here in your browser so you can see them.</p>
-        <div class="field bd-only">
+      <div class="settings-card bd-only">
+        <h2>Botdog API key <span style="color:#94a3b8;font-weight:400;font-size:0.8rem">(optional)</span></h2>
+        <p>Saved to the backend, and remembered here in your browser so you can see it.</p>
+        <div class="field">
           <label>Botdog API Key <span style="color:#94a3b8;font-weight:400">(optional — outreach only)</span></label>
           <input type="password" id="inputBotdog" placeholder="paste key…">
         </div>
-        <div class="field">
-          <label>Resend API Key</label>
-          <input type="password" id="inputResend" placeholder="paste key…">
-        </div>
-        <div class="field">
-          <label>Pappers API Key <span style="color:#94a3b8;font-weight:400">(French company data — enriches ICP scoring)</span></label>
-          <input type="password" id="inputPappers" placeholder="paste key…">
-        </div>
-        <label class="excl-toggle" style="margin-bottom:8px"><input type="checkbox" id="showKeys" onchange="toggleKeyVisibility(this.checked)"> Show keys</label>
-        <button class="btn-save" onclick="saveSettings()">Save Keys</button>
+        <label class="excl-toggle" style="margin-bottom:8px"><input type="checkbox" id="showKeys" onchange="toggleKeyVisibility(this.checked)"> Show key</label>
+        <button class="btn-save" onclick="saveSettings()">Save key</button>
         <div id="saveStatus" style="margin-top:8px;font-size:0.85rem"></div>
       </div>
       <div class="settings-card">
@@ -1087,11 +1079,11 @@ input:focus, select:focus{ outline:none; box-shadow:0 0 0 2px #bfdbfe; }
         <button class="btn-save" onclick="saveLeadTarget()">Save target</button>
         <div id="leadTargetStatus" style="margin-top:8px;font-size:0.85rem"></div>
       </div>
-      <div class="settings-card">
-        <h2>Key Status</h2>
-        <p>Live validation of your saved keys against each service.</p>
+      <div class="settings-card bd-only">
+        <h2>Botdog key status</h2>
+        <p>Live check of your saved key with Botdog.</p>
         <div id="keyStatus" class="key-status">Loading…</div>
-        <button class="btn-save" style="margin-top:12px" onclick="testAllKeys()">Test keys now</button>
+        <button class="btn-save" style="margin-top:12px" onclick="testAllKeys()">Test key now</button>
         <div id="testKeysStatus" style="margin-top:8px;font-size:0.85rem"></div>
       </div>
     </section>
@@ -3703,21 +3695,18 @@ function saveSchedule(){
 // ===== Settings =====
 async function saveSettings() {
   const botdog = document.getElementById('inputBotdog').value.trim();
-  const resend = document.getElementById('inputResend').value.trim();
-  const pappersEl = document.getElementById('inputPappers');
-  const pappers = pappersEl ? pappersEl.value.trim() : '';
   const status = document.getElementById('saveStatus');
-  if (!botdog && !resend && !pappers) { status.textContent = 'Enter at least one key.'; return; }
+  if (!botdog) { status.textContent = 'Paste your Botdog key first.'; return; }
   status.textContent = 'Saving…';
   try {
-    const resp = await fetch(CONFIG.WEBAPP_URL, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify({ action: 'setConfig', botdog_api_key: botdog, resend_api_key: resend, pappers_api_key: pappers }) });
+    const resp = await fetch(CONFIG.WEBAPP_URL, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify({ action: 'setConfig', botdog_api_key: botdog }) });
     const data = await resp.json();
     status.textContent = data.saved ? 'Saved!' : 'Error: ' + JSON.stringify(data);
     if (data.saved) await loadKeyStatus();
     // Also hand the Botdog key to the Chrome extension so its sync can invite bridges.
     if (botdog) { try { window.dispatchEvent(new CustomEvent('radar-ext-set-botdog', { detail:{ key: botdog } })); } catch(e) {} }
     // Remember the keys in this browser so the fields repopulate and you can see them later.
-    try { const cur = JSON.parse(localStorage.getItem('radar_keys')||'{}'); if(botdog)cur.botdog=botdog; if(resend)cur.resend=resend; if(pappers)cur.pappers=pappers; localStorage.setItem('radar_keys', JSON.stringify(cur)); } catch(e) {}
+    try { const cur = JSON.parse(localStorage.getItem('radar_keys')||'{}'); cur.botdog=botdog; localStorage.setItem('radar_keys', JSON.stringify(cur)); } catch(e) {}
   } catch(e) { status.textContent = 'Error: ' + e.message; }
 }
 
@@ -4010,9 +3999,9 @@ function toggleKeyVisibility(show){
 function loadSavedKeys(){
   try {
     const k = JSON.parse(localStorage.getItem('radar_keys') || '{}');
+    // Resend is one shared server key and Pappers is gone (2026-12-24): forget any copy left in this browser.
+    if ('resend' in k || 'pappers' in k) { delete k.resend; delete k.pappers; localStorage.setItem('radar_keys', JSON.stringify(k)); }
     const b = document.getElementById('inputBotdog'); if (b && k.botdog && !b.value) b.value = k.botdog;
-    const r = document.getElementById('inputResend'); if (r && k.resend && !r.value) r.value = k.resend;
-    const p = document.getElementById('inputPappers'); if (p && k.pappers && !p.value) p.value = k.pappers;
   } catch(e) {}
   // Re-apply the show/hide state after fields repopulate.
   try { toggleKeyVisibility(); } catch(e) {}
@@ -4083,24 +4072,22 @@ async function loadKeyStatus() {
     window.__botdogOk = !!(json.botdog_set && json.botdog_valid);
     obSet(OB_KEYS.botdog, window.__botdogOk);
     try { renderOnboarding(); } catch(e) {}
-    const when = json.tested_at ? 'Last tested: ' + new Date(json.tested_at).toLocaleString() : 'Not tested yet — click “Test keys now”.';
+    const when = json.tested_at ? 'Last tested: ' + new Date(json.tested_at).toLocaleString() : 'Not tested yet — click “Test key now”.';
     document.getElementById('keyStatus').innerHTML =
       'Botdog: ' + fmt(json.botdog_set, json.botdog_valid) + '<br>' +
-      'Resend: ' + fmt(json.resend_set, json.resend_valid) + '<br>' +
-      'Pappers: ' + fmt(json.pappers_set, json.pappers_valid) + '<br>' +
       '<small style="color:#94a3b8">' + when + '</small>';
   } catch(e) {}
 }
-// Validate all saved keys (Botdog, Resend, Pappers) against their live APIs.
+// Validate the saved Botdog key against its live API.
 async function testAllKeys() {
   const st = document.getElementById('testKeysStatus');
-  if (st) st.textContent = 'Testing keys against Botdog, Resend and Pappers…';
+  if (st) st.textContent = 'Testing your Botdog key…';
   try {
     const resp = await fetch(CONFIG.WEBAPP_URL, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify({ action: 'testKeys' }) });
     const d = await resp.json();
     if (d && d.ok) {
       const mark = (set, valid) => !set ? 'not set' : (valid ? 'valid ✓' : 'invalid ✗');
-      if (st) st.innerHTML = 'Botdog: ' + mark(d.botdog_set, d.botdog_valid) + ' · Resend: ' + mark(d.resend_set, d.resend_valid) + ' · Pappers: ' + mark(d.pappers_set, d.pappers_valid);
+      if (st) st.innerHTML = 'Botdog: ' + mark(d.botdog_set, d.botdog_valid);
       await loadKeyStatus();
     } else if (st) { st.textContent = 'Error: ' + JSON.stringify(d).slice(0, 160); }
   } catch(e) { if (st) st.textContent = 'Error: ' + e.message; }

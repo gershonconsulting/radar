@@ -43,7 +43,9 @@ export async function onRequest({ request, env }) {
     if (!p || typeof p !== 'object' || Array.isArray(p)) return fail('bad JSON body', 400);
     if (BLOCKED_POST.has(p.action) || Array.isArray(p.leads)) return fail('not allowed here', 403);
     if (!canHubWrite(account.role, p)) return fail('not allowed for ' + account.role, 403);
-    const { secret, owner, ...rest } = p;   // whatever the page sends for these is ignored
+    // Whatever the page sends for these is ignored. Resend is one shared Gershon key kept on the server for every
+    // account's reports; Pappers was removed (2026-12-24).
+    const { secret, owner, resend_api_key, pappers_api_key, ...rest } = p;
     return pass(await callFunction(env, 'hub', { method: 'POST', body: { ...rest, owner: account.owner } }));
   } catch (e) {
     console.error('hub proxy', String((e && e.message) || e));

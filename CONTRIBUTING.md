@@ -26,7 +26,7 @@ Configure Cloudflare Pages Production and Preview separately in the project `ger
 | Pages | `ADMIN_EMAILS`, `ALLOWLIST` | Comma-separated admin and permitted-login emails |
 | Pages | `HUB_SECRET` | Legacy admin hub authentication |
 | Pages | `BOTDOG_API_KEY`, `BOTDOG_CAMPAIGN_ID` | Optional outreach credentials/campaign |
-| Pages | `RESEND_API_KEY`, `PAPPERS_API_KEY` | Email/company enrichment where enabled |
+| Pages | `RESEND_API_KEY` | Email, one shared key |
 | Pages | Workers AI binding `AI` | Intelligence menu model access; configure in both environments |
 | EOD Worker | `RADAR_HUB_SECRET`, `RESEND_API_KEY` | Legacy Apps Script hub access and EOD delivery |
 | GitHub Actions | `CLOUDFLARE_API_TOKEN`, `CLOUDFLARE_ACCOUNT_ID`, `RADAR_HUB_SECRET`, `RESEND_API_KEY` | EOD deploy workflow credentials |
