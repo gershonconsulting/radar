@@ -16,6 +16,7 @@ globalThis.Deno = {
   serve: (h) => { handler = h; },
 };
 globalThis.fetch = async (url, opts = {}) => {
+  if (String(url).includes('/rpc/radar_server_secret_ok')) return Response.json(JSON.parse(opts.body).p === 'test-server-secret-0123456789abcdef0123');
   const u = String(url);
   const ok = (body, headers = {}) => new Response(JSON.stringify(body), { status: 200, headers: { 'Content-Type': 'application/json', ...headers } });
   if (u.includes('api.resend.com')) throw new Error('test must not send email');
@@ -61,7 +62,7 @@ assert.equal(mod.isStale('2026-11-13T13:30:00Z', T('2026-11-17T06:00:00Z')), tru
 
 // ---- handler (dry run): no email, no health_alert_at write ----
 async function run(now) {
-  const res = await handler(new Request(`https://fn.test/health-check?secret=radar_7Kq3mZ9pX2vL8nT&dry=1&now=${now}`));
+  const res = await handler(new Request(`https://fn.test/health-check?secret=test-server-secret-0123456789abcdef0123&dry=1&now=${now}`));
   assert.equal(res.status, 200);
   return res.json();
 }

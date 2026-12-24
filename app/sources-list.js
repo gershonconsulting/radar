@@ -292,7 +292,7 @@ async function onSourcePriority(sel){
   sel.disabled = true; say('Saving…', '');
   try {
     const resp = await fetch(CONFIG.WEBAPP_URL, { method:'POST', headers:{ 'Content-Type':'text/plain;charset=utf-8' },
-      body: JSON.stringify({ secret:'radar_7Kq3mZ9pX2vL8nT', action:'setSourcePriority', name: name, priority: pr }) });
+      body: JSON.stringify({ action:'setSourcePriority', name: name, priority: pr }) });
     const d = await resp.json().catch(() => ({}));
     if (!resp.ok || !(d && (d.saved || d.ok))) throw new Error((d && d.error) || ('HTTP ' + resp.status));
     if (src) src.priority = pr;
@@ -325,7 +325,7 @@ async function requestBridges(btnEl, sourceName){
   try {
     const resp = await fetch(CONFIG.WEBAPP_URL, {
       method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' },
-      body: JSON.stringify({ secret: 'radar_7Kq3mZ9pX2vL8nT', action: 'queueDiscover', name: sourceName, discover_keyword: kw })
+      body: JSON.stringify({ action: 'queueDiscover', name: sourceName, discover_keyword: kw })
     });
     const d = await resp.json();
     if (d && (d.saved || d.success)) {

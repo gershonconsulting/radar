@@ -12,7 +12,7 @@
 
 const SHEET_ID = '1FeEv-0ZHAvNWKx78OZSDzOBYC-EBZuFO-I-Cswo8GiA';
 const SHEET_NAME = 'Untitled';
-const RADAR_INGEST_SECRET = PropertiesService.getScriptProperties().getProperty('RADAR_INGEST_SECRET') || 'radar_7Kq3mZ9pX2vL8nT';
+const RADAR_INGEST_SECRET = PropertiesService.getScriptProperties().getProperty('RADAR_INGEST_SECRET') || '';
 const REPORT_DRY_RUN = true;
 const BOTDOG_DRY_RUN = true;
 const BOTDOG_CAMPAIGN_ID = '343b1a9b-be69-4a09-bc4c-ccedd0d73a8c';

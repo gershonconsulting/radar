@@ -1,4 +1,12 @@
-// Radar hub — Supabase Edge Function backend (v28.1).
+// Radar hub — Supabase Edge Function backend (v29).
+// v29 (2026-12-24): ACCESS CLOSED. Two kinds of caller:
+//   server    = header x-radar-server equals the Vault secret radar_server_secret (Radar's own web app proxy
+//               /api/hub, after it checked the LinkedIn session). Full contract.
+//   extension = everything else. Reads: sources, bridges, collection settings and the ID lists it needs, for one
+//               account key; prospects come back as lead_id ONLY (the extension uses nothing else). Writes: the
+//               collection actions in EXT_POST, with the extension's shared value (public by nature, it ships in
+//               the Chrome extension, so it grants nothing more than this).
+//   getUsers, prospects, key status, settings writes, deletes and cross-account actions are server only.
 // v28.1 (2026-12-03): reject retired duplicate account IDs; require a fresh sign-in rather than forwarding data.
 // v28 (2026-11-26): saveRecommendedLeads - ext 1.19.0 weekly Recommended Leads read -> config recommended_leads (app Personas).
 // v27 (2026-11-25, Olivier "1,2,3"): setBridgeMeta also accepts title (fills only, never blanks) - for the ext 1.18.4 bridge title backfill.
@@ -33,9 +41,23 @@ const SOLO_OWNER = 'xTVW0K1qKi';
 const BOTDOG_ADD = 'https://api.botdog.co/v1/leads/add_to_campaign';
 const CORS = { 'Access-Control-Allow-Origin':'*','Access-Control-Allow-Methods':'GET,POST,OPTIONS','Access-Control-Allow-Headers':'authorization,apikey,content-type' };
 const NO_OWNER_GET = new Set(['getUsers','getBotdogCampaigns']);
+const EXT_GET = new Set(['','getSources','getBridges','getConfig','resolvePending','salesnavPending','salesnavBridgesPending']);
+const EXT_POST = new Set(['__ingest','pushLog','clearDiscoverPending','markSalesnavListed','markSalesnavBridgesListed','setBridgeMeta','setBridgeUrn','setBridgeActive','addBridges','pushBridges','setSourceOrg','setTargetUrls','saveRecommendedLeads']);
+const EXT_CONFIG_RE = /^(limits?_[a-z_]+|bridge_invites|bridge_invite_note|first_run_at|personas_collect|auto_intensity|daily_lead_target|salesnav_search_template|salesnav_list_url|salesnav_bridges_list_url|merged_into_owner_key)$/;
+const LOCKED={success:false,ok:false,saved:false,error:'sign in at radar.gershon.ai to do this'};
+// Server secret (2026-12-24): lives only in Supabase Vault (radar_server_secret) and is checked in the database.
+// It replaces the shared value that used to be written here and in the browser. Fails closed.
+async function serverSecretOk(provided: unknown): Promise<boolean> {
+  const p = String(provided ?? '');
+  if (p.length < 32) return false;
+  try {
+    const key = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!;
+    const r = await fetch(`${Deno.env.get('SUPABASE_URL')}/rest/v1/rpc/radar_server_secret_ok`, { method: 'POST', headers: { apikey: key, Authorization: `Bearer ${key}`, 'Content-Type': 'application/json' }, body: JSON.stringify({ p }) });
+    return r.ok && (await r.json()) === true;
+  } catch { return false; }
+}
 const NO_OWNER_POST = new Set(['pushTargetsAll','inviteUser']);
 const NO_OWNER_MSG = 'no_owner: this browser is not linked to a Radar account yet - open the Radar app in this Chrome so the extension learns who it collects for';
-const APP_ORIGIN_RE = /^https:\/\/(radar\.gershon\.ai|radar\.gershoncrm\.com|[a-z0-9-]+\.gershon-radar\.pages\.dev|gershon-radar\.pages\.dev)$/i;
 const enc = encodeURIComponent;
 function cleanOwner(v:unknown){const s=String(v??'').trim();return /^[A-Za-z0-9_-]{4,64}$/.test(s)?s:'';}
 function json(o:unknown,s=200){return new Response(JSON.stringify(o),{status:s,headers:{...CORS,'Content-Type':'application/json','Cache-Control':'no-store'}});}
@@ -88,7 +110,8 @@ async function accountRetired(o:string){
   return !!(rows&&rows[0]&&cleanOwner(rows[0].value)&&rows[0].value!==o);
 }
 const RETIRED_ACCOUNT={success:false,ok:false,saved:false,no_owner:true,error:'account_retired: this duplicate Radar account has been reconciled. Sign out of Radar, sign in again in this Chrome profile, then reopen the extension.',rows:[],sources:[],bridges:[],lead_ids:[],urns:[]};
-function redactConfig(c:any){const safe:any={};for(const k in c){safe[k]=/_api_key$/.test(k)?(c[k]?'set':''):c[k];}return safe;}
+function extConfig(c:any){const safe:any={};for(const k in c)if(EXT_CONFIG_RE.test(k))safe[k]=c[k];return safe;}
+function redactConfig(c:any){const safe:any={};for(const k in c){if(k==='team_members')continue;safe[k]=/_api_key$/.test(k)?(c[k]?'set':''):c[k];}return safe;}
 async function writeConfig(o:string,obj:Record<string,unknown>){const now=new Date().toISOString();const rows=Object.entries(obj).filter(([,v])=>v!==undefined&&v!==null).map(([key,value])=>({owner_key:o,key,value:String(value),updated_at:now}));if(rows.length)await sb('config?on_conflict=owner_key,key',{method:'POST',body:JSON.stringify(rows),prefer:'resolution=merge-duplicates,return=minimal'});}
 async function testOne(fn:()=>Promise<boolean>){try{return await fn();}catch(_){return false;}}
 async function botdogAdd(key:string,campaign:string,lead:any){const u=(()=>{let x=String(lead.linkedin_url||'').split('?')[0];try{x=decodeURIComponent(x);}catch(_){}return x;})();if(!/linkedin\.com\/in\//i.test(u))return{skip:true};const r=await fetch(BOTDOG_ADD,{method:'POST',headers:{'Content-Type':'application/json','x-api-key':key},body:JSON.stringify({campaignId:campaign,leads:[{linkedinUrl:u,name:lead.name||undefined,title:lead.title||undefined,company:lead.company||undefined}]})});if(r.status>=200&&r.status<300)return{ok:true};const t=await r.text();return{ok:false,status:r.status,body:t.slice(0,60)};}
@@ -125,19 +148,22 @@ async function pushTargetsFor(own:string,cap:number,campaignOverride?:string){
 Deno.serve(async (req)=>{
   if(req.method==='OPTIONS')return new Response('ok',{headers:CORS});
   const url=new URL(req.url);
-  const refOrigin=(()=>{try{return new URL(req.headers.get('referer')||'').origin;}catch(_){return '';}})();
-  const fromApp=APP_ORIGIN_RE.test(req.headers.get('origin')||'')||APP_ORIGIN_RE.test(refOrigin);
+  const server=await serverSecretOk(req.headers.get('x-radar-server'));
+  const fromApp=server;
+  if(req.headers.has('x-radar-server')&&!server)return json({ok:false,error:'unauthenticated'},401);
   try{
     if(req.method==='GET'){
       const cb=url.searchParams.get('callback')||'_cb';const action=url.searchParams.get('action')||'';const own=cleanOwner(url.searchParams.get('owner'));
+      if(!server&&!EXT_GET.has(action))return jsonp(cb,LOCKED);
       if(await accountRetired(own))return jsonp(cb,RETIRED_ACCOUNT);
       if(!own&&!NO_OWNER_GET.has(action)){
         return jsonp(cb,{success:false,ok:false,error:NO_OWNER_MSG,no_owner:true,rows:[],excluded_leads:'[]',sources:[],bridges:[],lead_ids:[],urns:[],pending_total:0,list_url:'',list_id:''});
       }
+      if(!action&&!server){const ids=await sb(`targets?owner_key=eq.${enc(own)}&lead_id=not.is.null&select=lead_id&order=collected_date.desc&limit=5000`);return jsonp(cb,{success:true,rows:(ids||[]).map((r:any)=>({lead_id:r.lead_id})),excluded_leads:'[]'});}
       if(!action){const [rows,excluded]=await Promise.all([readTargets(own),readExcluded(own)]);return jsonp(cb,{success:true,rows,excluded_leads:JSON.stringify(excluded)});}
       if(action==='getSources')return jsonp(cb,{success:true,sources:await readSources(own,fromApp)});
       if(action==='getBridges')return jsonp(cb,{success:true,bridges:await readBridges(own,!fromApp)});
-      if(action==='getConfig')return jsonp(cb,redactConfig(await readConfig(own)));
+      if(action==='getConfig'){const c=await readConfig(own);return jsonp(cb,server?redactConfig(c):extConfig(c));};
       if(action==='resolvePending'){
         const cap=Math.min(Math.max(parseInt(url.searchParams.get('cap')||'400',10)||400,1),1000);
         const rows=await sb(`targets?owner_key=eq.${enc(own)}&${NO_URL_FILTER}&lead_id=not.is.null&select=lead_id&order=collected_date.desc&limit=${cap}`);
@@ -182,10 +208,12 @@ Deno.serve(async (req)=>{
     }
     if(req.method==='POST'){
       let p:any={};try{p=JSON.parse(await req.text());}catch{return json({ok:false,error:'bad JSON'},400);}
-      if(p.secret!==INGEST_SECRET)return json({ok:false,error:'unauthenticated'},401);
+      if(!server&&p.secret!==INGEST_SECRET)return json({ok:false,error:'unauthenticated'},401);
       const own=cleanOwner(p.owner);
       if(await accountRetired(own))return json(RETIRED_ACCOUNT,409);
       const a=Array.isArray(p.leads)?'__ingest':(p.action||'');
+      if(!server&&!EXT_POST.has(a))return json(LOCKED,403);
+      if(!server)delete p.campaign_id;
       if(!own&&!NO_OWNER_POST.has(a)){
         return json({ok:false,saved:false,no_owner:true,error:NO_OWNER_MSG},400);
       }

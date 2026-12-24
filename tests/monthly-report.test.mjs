@@ -13,6 +13,7 @@ globalThis.Deno = { env: { get: (k) => ({ SUPABASE_URL: 'https://sb.test', SUPAB
 let cfg, sends, resendReply, accounts;
 const acct = (name, email, key, n) => ({ name, email, owner_key: key, new_p: n, prev_p: 0, total_p: n, daily_new: { 3: n }, daily_runs: { 3: 1 }, ext: '1.19.0', top_br: [] });
 globalThis.fetch = async (url, opts = {}) => {
+  if (String(url).includes('/rpc/radar_server_secret_ok')) return Response.json(JSON.parse(opts.body).p === 'test-server-secret-0123456789abcdef0123');
   const u = String(url);
   const ok = (b, s = 200) => new Response(JSON.stringify(b), { status: s, headers: { 'Content-Type': 'application/json' } });
   if (u.includes('api.resend.com')) { sends.push({ key: opts.headers['Idempotency-Key'], body: JSON.parse(opts.body) }); return resendReply(); }
@@ -24,7 +25,7 @@ globalThis.fetch = async (url, opts = {}) => {
   throw new Error('unhandled ' + p);
 };
 const mod = await import(pathToFileURL(path.join(root, 'supabase/functions/monthly-report/index.ts')).href);
-const call = async (qs = '') => (await handler(new Request(`https://fn.test/monthly-report?secret=radar_7Kq3mZ9pX2vL8nT&month=2026-11${qs}`))).json();
+const call = async (qs = '') => (await handler(new Request(`https://fn.test/monthly-report?secret=test-server-secret-0123456789abcdef0123&month=2026-11${qs}`))).json();
 const fresh = () => { cfg = {}; sends = []; resendReply = () => new Response('{"id":"e1"}', { status: 200 }); accounts = [acct('Olivier Attia', 'o@example.test', 'xTVW0K1qKi', 500), acct('zzTestPrio1', 'zz@example.test', 'zzkey', 2600)]; };
 
 test('isTestAccount', () => {
