@@ -4,11 +4,11 @@ Repository source versions, re-inspected on 2026-12-01 (rebuilt from PR #42 on t
 
 | Component | Version | Source of truth |
 | --- | --- | --- |
-| Pages app and Pages Functions | 1.31.0 | `APP_VERSION` in `functions/_lib/version.js` (reported by `/api/health`); no `app/package.json` exists |
+| Pages app and Pages Functions | 1.33.1 | `APP_VERSION` in `functions/_lib/version.js` (reported by `/api/health`); no `app/package.json` exists |
 | Extension source | 1.19.3 | `version` in `salesnav-radar-extension/manifest.json` |
 | Published extension download marker | 1.19.3 | `LATEST_EXT` in `functions/_lib/version.js`; advance only after publishing the matching artifact |
 | EOD cron Worker | Git commit of `cron/` | No independent semantic version; `cron/package.json` declares module type only |
-| Supabase hub | v28.1 | Source header in `supabase/functions/hub/index.ts`; deployment revision numbers are separate |
+| Supabase hub | v30 | Source header in `supabase/functions/hub/index.ts`; deployment revision numbers are separate |
 | Supabase daily-report | v10.6 | `REPORT_VERSION` in `supabase/functions/daily-report/index.ts` |
 | Supabase health-check | v4-working-hours | Response `version` in `supabase/functions/health-check/index.ts` |
 | Supabase monthly-report | v1.1 | Source header in `supabase/functions/monthly-report/index.ts`; renderer in `report.js` |

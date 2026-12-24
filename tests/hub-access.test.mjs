@@ -21,6 +21,7 @@ globalThis.fetch = async (url, o = {}) => {
   if (url.includes('merged_into_owner_key')) return Response.json([]);
   if (url.includes('key=eq.team_members')) return Response.json([{ value: JSON.stringify(team) }]);
   if (url.includes('/config?')) return Response.json([...CONFIG, ['team_members', JSON.stringify([{ token: 'INVITE-TOKEN' }])]].map(([key, value]) => ({ key, value })));
+  if (o.headers?.Prefer === 'count=exact') return new Response('[]', { headers: { 'content-range': '*/0' } });
   if (url.includes('/targets?')) return Response.json([{ lead_id: 'L1', first_name: 'Ann', last_name: 'Private', linkedin_url: 'https://www.linkedin.com/in/ann' }]);
   if (url.includes('/users?')) return Response.json([{ owner_key: url.match(/owner_key=eq\.([^&]+)/)?.[1] || 'OWNERAAAAA', status, email: 'user@private.test' }]);
   if (url.includes('/bridge_health?')) return Response.json([{ name: 'B', targets: 1, verdict: 'productive', source: 'S' }]);
