@@ -7,33 +7,7 @@
 //               collection actions in EXT_POST, with the extension's shared value (public by nature, it ships in
 //               the Chrome extension, so it grants nothing more than this).
 //   getUsers, prospects, key status, settings writes, deletes and cross-account actions are server only.
-// v28.1 (2026-12-03): reject retired duplicate account IDs; require a fresh sign-in rather than forwarding data.
-// v28 (2026-11-26): saveRecommendedLeads - ext 1.19.0 weekly Recommended Leads read -> config recommended_leads (app Personas).
-// v27 (2026-11-25, Olivier "1,2,3"): setBridgeMeta also accepts title (fills only, never blanks) - for the ext 1.18.4 bridge title backfill.
-// v26.1 (2026-11-19): APP_ORIGIN_RE also accepts https://radar.gershon.ai (Radar moved there; app v1.22.0). DEPLOYED as Supabase hub version 27.
-// v26 (2026-11-06 nightly, NOT DEPLOYED - needs Ariel): FIRST-SEEN DATE PRESERVED. The ingest no longer
-// sends collected_date in its upsert payload. With on_conflict=owner_key,lead_id + merge-duplicates,
-// every column in the payload is rewritten on conflict, so re-collecting a prospect moved its
-// collected_date to "now" and past days' "new prospects" counts shrank (Nov 2: email +154, now 47;
-// Nov 3: email +37, now 0). A new row still gets collected_date = now() from the column default; an
-// existing row keeps its original date. first_seen_at (migration supabase/handoff/2026-11-06-targets-
-// first-seen.sql) is never sent either and is protected by a trigger. Only the ingest block changed.
-// This file is the deployed v25 source copied from Supabase on 2026-11-06 plus that one change (the hub
-// source was not tracked in git before). Safe to deploy before OR after the migration.
-// v25 (2026-10-29, Olivier: "deploy hub v25 to production"): ICP INTENSITY. getBridges now carries each bridge's ICP stats
-// (icp_verdict focus|normal|slow|cant_judge, icp_hit_pct, icp_count, icp_scorable) from view bridge_icp_stats.
-// For the Chrome extension only, a SLOW bridge is offered active one day in three, so the daily page budget
-// goes to FOCUS/normal bridges. Stored state untouched; the app sees the real flag. Per-owner off switch:
-// config auto_intensity = off.
-// v24 (2026-10-28, approved by Olivier): SUGGESTED sources. A source with category 'suggested' is a Gershon
-// pre-analysis item that is OFF: getSources returns it to the Radar web app (Origin or Referer
-// radar.gershoncrm.com / *.gershon-radar.pages.dev) so the client sees it in the list, but NEVER to the
-// Chrome extension - so the extension does not resolve its org id, discover bridges or collect from it.
-// Switching it ON = addSource with another category (upsert flips it).
-// v23 (2026-10-14): Source PRIORITY + plain WEBSITE in addSource.
-// v22 (2026-09-24): no silent fallback to Olivier's account (no owner = refused).
-// v21: setBridgeUrn. v20: digit slugs. v18: URL backlog + pushTargetsAll. v17: setSourceOrg/queueDiscover.
-// v16: two Sales Nav lists. v15: bridge health/meta. v12: Sales Nav list sync. v10: dedupe leads.
+// Older versions: see git history of this file.
 const SB_URL = Deno.env.get('SUPABASE_URL')!;
 const SB_KEY = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!;
 // The extension's shared value is public by nature (it ships in the Chrome extension); only its fingerprint is kept here.
@@ -43,6 +17,7 @@ const SOLO_OWNER = 'xTVW0K1qKi';
 const BOTDOG_ADD = 'https://api.botdog.co/v1/leads/add_to_campaign';
 const CORS = { 'Access-Control-Allow-Origin':'*','Access-Control-Allow-Methods':'GET,POST,OPTIONS','Access-Control-Allow-Headers':'authorization,apikey,content-type' };
 const NO_OWNER_GET = new Set(['getUsers','getBotdogCampaigns']);
+const APP_ORIGIN_RE = /^https:\/\/(radar\.gershon\.ai|radar\.gershoncrm\.com|[a-z0-9-]+\.gershon-radar\.pages\.dev|gershon-radar\.pages\.dev)$/i;
 const EXT_GET = new Set(['','getSources','getBridges','getConfig','resolvePending','salesnavPending','salesnavBridgesPending']);
 const EXT_POST = new Set(['__ingest','pushLog','clearDiscoverPending','markSalesnavListed','markSalesnavBridgesListed','setBridgeMeta','setBridgeUrn','setBridgeActive','addBridges','pushBridges','setSourceOrg','setTargetUrls','saveRecommendedLeads']);
 const EXT_CONFIG_RE = /^(limits?_[a-z_]+|bridge_invites|bridge_invite_note|first_run_at|personas_collect|auto_intensity|daily_lead_target|salesnav_search_template|salesnav_list_url|salesnav_bridges_list_url|merged_into_owner_key)$/;
@@ -150,13 +125,18 @@ async function pushTargetsFor(own:string,cap:number,campaignOverride?:string){
 Deno.serve(async (req)=>{
   if(req.method==='OPTIONS')return new Response('ok',{headers:CORS});
   const url=new URL(req.url);
-  const server=await serverSecretOk(req.headers.get('x-radar-server'));
+  const trusted=await serverSecretOk(req.headers.get('x-radar-server'));
+  // Web app 1.31 called the hub from the browser. While config legacy_app_open = 'on' (default account) its origin keeps
+  // that contract, minus getUsers, team invite data and cross-account actions. Delete the row once app 1.32 is live.
+  const refOrigin=(()=>{try{return new URL(req.headers.get('referer')||'').origin;}catch(_){return '';}})();
+  let server=trusted;
+  if(!trusted&&(APP_ORIGIN_RE.test(req.headers.get('origin')||'')||APP_ORIGIN_RE.test(refOrigin))){try{const f=await sb(`config?owner_key=eq.${enc(SOLO_OWNER)}&key=eq.legacy_app_open&select=value&limit=1`);server=!!(f&&f[0]&&f[0].value==='on');}catch(_){server=false;}}
   const fromApp=server;
-  if(req.headers.has('x-radar-server')&&!server)return json({ok:false,error:'unauthenticated'},401);
+  if(req.headers.has('x-radar-server')&&!trusted)return json({ok:false,error:'unauthenticated'},401);
   try{
     if(req.method==='GET'){
       const cb=url.searchParams.get('callback')||'_cb';const action=url.searchParams.get('action')||'';const own=cleanOwner(url.searchParams.get('owner'));
-      if(!server&&!EXT_GET.has(action))return jsonp(cb,LOCKED);
+      if((!server&&!EXT_GET.has(action))||(action==='getUsers'&&!trusted))return jsonp(cb,LOCKED);
       if(await accountRetired(own))return jsonp(cb,RETIRED_ACCOUNT);
       if(!own&&!NO_OWNER_GET.has(action)){
         return jsonp(cb,{success:false,ok:false,error:NO_OWNER_MSG,no_owner:true,rows:[],excluded_leads:'[]',sources:[],bridges:[],lead_ids:[],urns:[],pending_total:0,list_url:'',list_id:''});
@@ -210,11 +190,11 @@ Deno.serve(async (req)=>{
     }
     if(req.method==='POST'){
       let p:any={};try{p=JSON.parse(await req.text());}catch{return json({ok:false,error:'bad JSON'},400);}
-      if(!server&&!(await extValueOk(p.secret)))return json({ok:false,error:'unauthenticated'},401);
+      if(!trusted&&!(await extValueOk(p.secret)))return json({ok:false,error:'unauthenticated'},401);
       const own=cleanOwner(p.owner);
       if(await accountRetired(own))return json(RETIRED_ACCOUNT,409);
       const a=Array.isArray(p.leads)?'__ingest':(p.action||'');
-      if(!server&&!EXT_POST.has(a))return json(LOCKED,403);
+      if((!server&&!EXT_POST.has(a))||(NO_OWNER_POST.has(a)&&!trusted))return json(LOCKED,403);
       if(!server)delete p.campaign_id;
       if(!own&&!NO_OWNER_POST.has(a)){
         return json({ok:false,saved:false,no_owner:true,error:NO_OWNER_MSG},400);
