@@ -26,6 +26,7 @@
 import { verify } from '../../_lib/session.js';
 import { json, parseCookies, sb, normalizeLinkedInUrl } from './_shared.js';
 
+const TARGET_PAGE = 1000;
 const BOTDOG_BASE = 'https://api.botdog.co';
 const DEFAULT_CAMPAIGN_ID = '343b1a9b-be69-4a09-bc4c-ccedd0d73a8c'; // targets campaign
 
@@ -93,14 +94,18 @@ export async function onRequestPost({ request, env }) {
     const replied = repliers.filter(l => l && (l.hasReplied === true || l.has_replied === true));
 
     // Index this owner's targets by normalized URL.
-    const targets = await sb(
-      env,
-      `targets?owner_key=eq.${encodeURIComponent(owner)}&linkedin_url=not.is.null&select=id,linkedin_url,first_name,last_name&limit=5000`
-    );
+    // Read in pages: an account can hold more prospects than any single request returns.
     const byUrl = new Map();
-    for (const t of (targets || [])) {
-      const k = normalizeLinkedInUrl(t.linkedin_url);
-      if (k && !byUrl.has(k)) byUrl.set(k, t);
+    for (let off = 0; ; off += TARGET_PAGE) {
+      const targets = await sb(
+        env,
+        `targets?owner_key=eq.${encodeURIComponent(owner)}&linkedin_url=not.is.null&select=id,linkedin_url,first_name,last_name&order=id.asc&limit=${TARGET_PAGE}&offset=${off}`
+      ) || [];
+      for (const t of targets) {
+        const k = normalizeLinkedInUrl(t.linkedin_url);
+        if (k && !byUrl.has(k)) byUrl.set(k, t);
+      }
+      if (targets.length < TARGET_PAGE) break;
     }
 
     // Existing leads: never clobber a first_reply_at we already recorded.

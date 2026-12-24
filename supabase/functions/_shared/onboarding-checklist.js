@@ -47,7 +47,15 @@ function ymd(iso) { return iso ? String(iso).slice(0, 10) : ''; }
 export async function loadOnboardingData(get, owner) {
   const o = encodeURIComponent(owner);
   const one = async (p) => { try { const r = await get(p); return r && r[0] ? r[0] : null; } catch (e) { return null; } };
-  const count = async (p) => { try { return ((await get(p + '&limit=5000')) || []).length; } catch (e) { return 0; } };
+  const count = async (p) => {
+    try {
+      for (let n = 0; ;) {
+        const rows = (await get(`${p}&order=id.asc&limit=1000&offset=${n}`)) || [];
+        n += rows.length;
+        if (rows.length < 1000) return n;
+      }
+    } catch (e) { return 0; }
+  };
   let cfgRows = [];
   try {
     cfgRows = await get(`config?owner_key=eq.${o}&key=in.(salesnav_search_template,suggested_icp,salesnav_list_url,salesnav_bridges_list_url,bridge_invites,recommended_leads,personas_collect,daily_report_sent_for)&select=key,value,updated_at`) || [];

@@ -1,4 +1,6 @@
-// Radar hub — Supabase Edge Function backend (v29).
+// Radar hub — Supabase Edge Function backend (v30).
+// v30 (2026-12-24): no 5,000-row ceiling. Prospects, lead ids and bridges are read in pages until the end (sbAll) and
+//               waiting totals are counted by the database (countRows), so an account over 5,000 prospects shows them all.
 // v29 (2026-12-24): ACCESS CLOSED. Two kinds of caller:
 //   server    = header x-radar-server equals the Vault secret radar_server_secret (Radar's own web app proxy
 //               /api/hub, after it checked the LinkedIn session). Full contract.
@@ -36,8 +38,13 @@ function cleanOwner(v:unknown){const s=String(v??'').trim();return /^[A-Za-z0-9_
 function json(o:unknown,s=200){return new Response(JSON.stringify(o),{status:s,headers:{...CORS,'Content-Type':'application/json','Cache-Control':'no-store'}});}
 function jsonp(cb:string,o:unknown){return new Response((cb||'_cb')+'('+JSON.stringify(o)+')',{status:200,headers:{...CORS,'Content-Type':'application/javascript','Cache-Control':'no-store'}});}
 async function sb(path:string,opts:any={}){const r=await fetch(`${SB_URL}/rest/v1/${path}`,{...opts,headers:{apikey:SB_KEY,Authorization:`Bearer ${SB_KEY}`,'Content-Type':'application/json',Prefer:opts.prefer||'return=representation',...(opts.headers||{})}});const text=await r.text();let body:any=null;try{body=text?JSON.parse(text):null;}catch{body=text;}if(!r.ok)throw new Error(`supabase ${r.status}: ${String(text).slice(0,180)}`);return body;}
-async function readTargets(o:string){const rows=await sb(`targets?owner_key=eq.${enc(o)}&order=collected_date.desc&limit=5000`);return(rows||[]).map((t:any)=>({collected_date:t.collected_date,first_name:t.first_name,last_name:t.last_name,title:t.title,company:t.company,linkedin_url:t.linkedin_url,radar_person:t.radar_person,lead_id:t.lead_id,botdog_pushed:t.botdog_pushed,salesnav_listed_at:t.salesnav_listed_at,connection:t.connection||'',country:t.country||'',city:t.city||'',language:t.language||'',grade:t.grade||'',selected:t.selected}));}
-async function readExcluded(o:string){const rows=await sb(`targets?owner_key=eq.${enc(o)}&selected=eq.false&select=lead_id`);return(rows||[]).map((r:any)=>r.lead_id).filter(Boolean);}
+// Every row of a query, 1,000 at a time. `path` must end its order with a unique column (id), or pages can overlap;
+// a row added while we read can still push one row onto the next page, hence the id check.
+const PAGE=1000;
+async function sbAll(path:string){const out:any[]=[];const seen=new Set<string>();for(let off=0;;off+=PAGE){const rows=await sb(`${path}&limit=${PAGE}&offset=${off}`)||[];for(const r of rows){if(r.id){if(seen.has(r.id))continue;seen.add(r.id);}out.push(r);}if(rows.length<PAGE)return out;}}
+async function countRows(path:string){const r=await fetch(`${SB_URL}/rest/v1/${path}&limit=1`,{headers:{apikey:SB_KEY,Authorization:`Bearer ${SB_KEY}`,Prefer:'count=exact'}});const text=await r.text();const n=parseInt((r.headers.get('content-range')||'').split('/')[1]||'',10);if(!r.ok||isNaN(n))throw new Error(`supabase count ${r.status}: ${text.slice(0,180)}`);return n;}
+async function readTargets(o:string){const rows=await sbAll(`targets?owner_key=eq.${enc(o)}&order=collected_date.desc,id.asc`);return rows.map((t:any)=>({collected_date:t.collected_date,first_name:t.first_name,last_name:t.last_name,title:t.title,company:t.company,linkedin_url:t.linkedin_url,radar_person:t.radar_person,lead_id:t.lead_id,botdog_pushed:t.botdog_pushed,salesnav_listed_at:t.salesnav_listed_at,connection:t.connection||'',country:t.country||'',city:t.city||'',language:t.language||'',grade:t.grade||'',selected:t.selected}));}
+async function readExcluded(o:string){const rows=await sbAll(`targets?owner_key=eq.${enc(o)}&selected=eq.false&select=id,lead_id&order=id.asc`);return rows.map((r:any)=>r.lead_id).filter(Boolean);}
 async function readSources(o:string,includeSuggested=true){const f=includeSuggested?'':'&or=(category.is.null,category.neq.suggested)';const rows=await sb(`sources?owner_key=eq.${enc(o)}${f}&order=added_date.desc`);return(rows||[]).map((s:any)=>({name:s.name,linkedin_url:s.linkedin_url,website:s.website||'',category:s.category,org_id:s.org_id,discover_keyword:s.discover_keyword,discover_pending:!!s.discover_pending,discovered:!!s.discovered,discover_held:!!s.discover_held,priority:s.priority||'medium',added_date:s.added_date,suggested:s.category==='suggested'}));}
 const PRIORITIES=new Set(['high','medium','low']);
 function cleanPriority(v:unknown){const s=String(v??'').toLowerCase().trim();return PRIORITIES.has(s)?s:'';}
@@ -56,10 +63,10 @@ async function linkedinFromWebsite(site:string){
   return 'https://www.linkedin.com/'+best+'/';
 }
 async function readBridges(o:string,forExt=false){
-  const rows=await sb(`bridges?owner_key=eq.${enc(o)}&order=added_date.asc&limit=5000`);
+  const rows=await sbAll(`bridges?owner_key=eq.${enc(o)}&order=added_date.asc,id.asc`);
   // v25: ICP intensity. Per-bridge ICP stats (view bridge_icp_stats, fed by the targets ICP-score trigger).
   let stats:any[]=[];try{stats=await sb(`bridge_icp_stats?owner_key=eq.${enc(o)}&select=bridge,prospects,scorable,icp,hit_pct,verdict`)||[];}catch(_){stats=[];}
-  const norm=(s:unknown)=>String(s||'').replace(/\s+was last active.*$/i,'').normalize('NFD').replace(/[̀-ͯ]/g,'').toLowerCase().trim();
+  const norm=(s:unknown)=>String(s||'').replace(/\s+was last active.*$/i,'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().trim();
   const byName=new Map<string,any>();for(const s of stats)byName.set(norm(s.bridge),s);
   let auto=true;if(forExt){try{const c=await sb(`config?owner_key=eq.${enc(o)}&key=eq.auto_intensity&select=value`);if(c&&c[0]&&String(c[0].value).toLowerCase()==='off')auto=false;}catch(_){}}
   const day=Math.floor(Date.now()/86400000);
@@ -135,7 +142,7 @@ Deno.serve(async (req)=>{
       if(!own&&!NO_OWNER_GET.has(action)){
         return jsonp(cb,{success:false,ok:false,error:NO_OWNER_MSG,no_owner:true,rows:[],excluded_leads:'[]',sources:[],bridges:[],lead_ids:[],urns:[],pending_total:0,list_url:'',list_id:''});
       }
-      if(!action&&!server){const ids=await sb(`targets?owner_key=eq.${enc(own)}&lead_id=not.is.null&select=lead_id&order=collected_date.desc&limit=5000`);return jsonp(cb,{success:true,rows:(ids||[]).map((r:any)=>({lead_id:r.lead_id})),excluded_leads:'[]'});}
+      if(!action&&!server){const ids=await sbAll(`targets?owner_key=eq.${enc(own)}&lead_id=not.is.null&select=id,lead_id&order=collected_date.desc,id.asc`);return jsonp(cb,{success:true,rows:ids.map((r:any)=>({lead_id:r.lead_id})),excluded_leads:'[]'});}
       if(!action){const [rows,excluded]=await Promise.all([readTargets(own),readExcluded(own)]);return jsonp(cb,{success:true,rows,excluded_leads:JSON.stringify(excluded)});}
       if(action==='getSources')return jsonp(cb,{success:true,sources:await readSources(own,fromApp)});
       if(action==='getBridges')return jsonp(cb,{success:true,bridges:await readBridges(own,!fromApp)});
@@ -144,8 +151,8 @@ Deno.serve(async (req)=>{
         const cap=Math.min(Math.max(parseInt(url.searchParams.get('cap')||'400',10)||400,1),1000);
         const rows=await sb(`targets?owner_key=eq.${enc(own)}&${NO_URL_FILTER}&lead_id=not.is.null&select=lead_id&order=collected_date.desc&limit=${cap}`);
         const ids=(rows||[]).map((r:any)=>r.lead_id).filter(Boolean);
-        const all=await sb(`targets?owner_key=eq.${enc(own)}&${NO_URL_FILTER}&lead_id=not.is.null&select=lead_id&limit=5000`);
-        return jsonp(cb,{success:true,lead_ids:ids,pending_total:(all||[]).length});
+        const total=await countRows(`targets?owner_key=eq.${enc(own)}&${NO_URL_FILTER}&lead_id=not.is.null&select=id`);
+        return jsonp(cb,{success:true,lead_ids:ids,pending_total:total});
       }
       if(action==='salesnavPending'){
         const c=await readConfig(own);
@@ -155,8 +162,8 @@ Deno.serve(async (req)=>{
         if(!listId)return jsonp(cb,{success:false,error:'no salesnav list configured',list_url:listUrl,list_id:'',lead_ids:[]});
         const rows=await sb(`targets?owner_key=eq.${enc(own)}&selected=eq.true&salesnav_listed_at=is.null&lead_id=not.is.null&select=lead_id,collected_date&order=collected_date.desc&limit=${cap}`);
         const ids=(rows||[]).map((r:any)=>r.lead_id).filter(Boolean);
-        const remaining=await sb(`targets?owner_key=eq.${enc(own)}&selected=eq.true&salesnav_listed_at=is.null&lead_id=not.is.null&select=lead_id&limit=5000`);
-        return jsonp(cb,{success:true,list_url:listUrl,list_id:listId,lead_ids:ids,pending_total:(remaining||[]).length});
+        const total=await countRows(`targets?owner_key=eq.${enc(own)}&selected=eq.true&salesnav_listed_at=is.null&lead_id=not.is.null&select=id`);
+        return jsonp(cb,{success:true,list_url:listUrl,list_id:listId,lead_ids:ids,pending_total:total});
       }
       if(action==='salesnavBridgesPending'){
         const c=await readConfig(own);
@@ -164,18 +171,18 @@ Deno.serve(async (req)=>{
         const listId=salesnavListId(listUrl);
         const cap=Math.min(Math.max(parseInt(url.searchParams.get('cap')||'100',10)||100,1),1000);
         if(!listId)return jsonp(cb,{success:false,error:'no salesnav bridges list configured',list_url:listUrl,list_id:'',urns:[]});
-        const rows=await sb(`bridges?owner_key=eq.${enc(own)}&salesnav_listed_at=is.null&urn=not.is.null&select=urn,connection,added_date&order=added_date.desc&limit=5000`);
-        const eligible=(rows||[]).filter((b:any)=>isRealUrn(b.urn)&&!isFirstDegree(b.connection||''));
+        const rows=await sbAll(`bridges?owner_key=eq.${enc(own)}&salesnav_listed_at=is.null&urn=not.is.null&select=id,urn,connection,added_date&order=added_date.desc,id.asc`);
+        const eligible=rows.filter((b:any)=>isRealUrn(b.urn)&&!isFirstDegree(b.connection||''));
         const urns=eligible.slice(0,cap).map((b:any)=>b.urn);
         return jsonp(cb,{success:true,list_url:listUrl,list_id:listId,urns,pending_total:eligible.length});
       }
       if(action==='botdogStatus'){
         const c=await readConfig(own);
-        const q=`targets?owner_key=eq.${enc(own)}&selected=eq.true&select=lead_id&limit=5000`;
-        const waiting=await sb(`${q}&linkedin_url=ilike.*linkedin.com/in/*&botdog_pushed=is.null`);
-        const noUrl=await sb(`${q}&${NO_URL_FILTER}`);
-        const done=await sb(`${q}&botdog_pushed=not.is.null`);
-        return jsonp(cb,{success:true,configured:!!(c.botdog_api_key&&c.botdog_campaign_id),ready_to_push:(waiting||[]).length,blocked_no_url:(noUrl||[]).length,pushed:(done||[]).length});
+        const q=`targets?owner_key=eq.${enc(own)}&selected=eq.true&select=id`;
+        const waiting=await countRows(`${q}&linkedin_url=ilike.*linkedin.com/in/*&botdog_pushed=is.null`);
+        const noUrl=await countRows(`${q}&${NO_URL_FILTER}`);
+        const done=await countRows(`${q}&botdog_pushed=not.is.null`);
+        return jsonp(cb,{success:true,configured:!!(c.botdog_api_key&&c.botdog_campaign_id),ready_to_push:waiting,blocked_no_url:noUrl,pushed:done});
       }
       if(action==='keyStatus'){const c=await readConfig(own);return jsonp(cb,{botdog_set:!!c.botdog_api_key,resend_set:!!c.resend_api_key,pappers_set:!!c.pappers_api_key,botdog_valid:c.botdog_valid==='true',resend_valid:c.resend_valid==='true',pappers_valid:c.pappers_valid==='true',tested_at:c.keys_tested_at||null});}
       if(action==='getUsers'){const users=await sb(`users?order=created_at.asc`);return jsonp(cb,{success:true,users});}
