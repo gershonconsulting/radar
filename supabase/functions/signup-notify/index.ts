@@ -69,7 +69,7 @@ Deno.serve(async (req)=>{
   const subject=`New Radar signup: ${u.display_name||u.email||u.owner_key}`;
   const doc=html(u,total);
   if(dry)return new Response(doc,{headers:{...CORS,'Content-Type':'text/html; charset=utf-8'}});
-  const key=await cfg('resend_api_key');
+  const key=Deno.env.get('RESEND_API_KEY')||await cfg('resend_api_key'); // one shared Gershon key for every account
   if(!key)return json({ok:false,error:'no resend key'},200);
   try{await send(key,to,subject,doc);}catch(e){return json({ok:false,error:String(e)},200);}
   return json({ok:true,sent:1,recipients:to,user:u.email||u.owner_key});

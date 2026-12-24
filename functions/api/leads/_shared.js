@@ -17,7 +17,7 @@ export const json = (o, s = 200) => new Response(JSON.stringify(o), {
 });
 
 // --- Supabase REST helper (service key stays server-side) ---
-// Mirrors the sb() in functions/api/enrich-company.js.
+// Supabase REST helper (service key stays server-side).
 export async function sb(env, path, opts = {}) {
   const url = `${env.SUPABASE_URL}/rest/v1/${path}`;
   const r = await fetch(url, {
