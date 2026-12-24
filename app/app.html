@@ -1983,7 +1983,7 @@ async function extRunDiag(){
 
     // 5 — owner key relayed, so collected rows land under this account.
     if (window.__OWNER) {
-      try { window.dispatchEvent(new CustomEvent('radar-ext-set-owner', { detail:{ owner: window.__OWNER } })); } catch(e) {}
+      if (typeof relayOwnerToExtension === 'function') relayOwnerToExtension();
       extDiagPaint('owner', 'ok', 'Collections will be filed under your account.');
     } else {
       extDiagPaint('owner', 'warn', 'No signed-in owner key on this page — reload the app.');
@@ -4228,7 +4228,16 @@ async function initAuth(){
   }
   // Hand the owner_key to the Chrome extension so its collection writes to THIS user's data.
   // Team members are NOT relayed: their Chrome would otherwise collect for this account with THEIR LinkedIn.
-  if (!me.member) { try { window.dispatchEvent(new CustomEvent('radar-ext-set-owner', { detail: { owner: window.__OWNER } })); } catch(e) {} }
+  // 1.34.0: extension 1.20+ also gets this account's own key; older versions ignore it.
+  window.relayOwnerToExtension = async function () {
+    if (me.member) return;
+    const detail = { owner: window.__OWNER };
+    try { window.dispatchEvent(new CustomEvent('radar-ext-set-owner', { detail })); } catch(e) {}
+    try { const r = await fetch('/api/ext-token'); const d = r.ok ? await r.json() : null;
+      if (d && d.ok && d.owner === detail.owner) window.dispatchEvent(new CustomEvent('radar-ext-set-owner', { detail: { owner: d.owner, token: d.token } })); } catch(e) {}
+  };
+  window.relayOwnerToExtension();
+  window.addEventListener('radar-ext-ready', function(){ if (!window.__extRelayed) { window.__extRelayed = true; window.relayOwnerToExtension(); } });
   // Plan: admins and anyone flagged pro are unlimited; everyone else is on the free tier.
   window.__PLAN = (me.isAdmin || user.isAdmin || user.plan === 'pro' || me.plan === 'pro') ? 'pro' : 'free';
   setLiStatus('connected', (user.name || '').split(' ')[0] || '');

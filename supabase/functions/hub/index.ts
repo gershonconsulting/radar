@@ -1,4 +1,6 @@
-// Radar hub — Supabase Edge Function backend (v30).
+// Radar hub — Supabase Edge Function backend (v31).
+// v31 (2026-12-24): extension 1.20 sends a key made for one account (x-radar-ext, see _shared/ext-token.ts); older versions keep
+//               working until their account is switched to key-only.
 // v30 (2026-12-24): no 5,000-row ceiling. Prospects, lead ids and bridges are read in pages until the end (sbAll) and
 //               waiting totals are counted by the database (countRows), so an account over 5,000 prospects shows them all.
 // v29 (2026-12-24): ACCESS CLOSED. Two kinds of caller:
@@ -11,9 +13,11 @@
 //   getUsers, prospects, key status, settings writes, deletes and cross-account actions are server only.
 // Older versions: see git history of this file.
 import { SOLO_OWNER, extValueOk, botdogAdd, checkKeys } from './keys.ts';
+import { extCaller } from '../_shared/ext-token.ts';
+const EXT_REFUSED={success:false,ok:false,saved:false,ext_refused:true,error:'this Radar extension is not linked to the account: open radar.gershon.ai in this Chrome, signed in, or install the latest extension'};
 const SB_URL = Deno.env.get('SUPABASE_URL')!;
 const SB_KEY = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!;
-const CORS = { 'Access-Control-Allow-Origin':'*','Access-Control-Allow-Methods':'GET,POST,OPTIONS','Access-Control-Allow-Headers':'authorization,apikey,content-type' };
+const CORS = { 'Access-Control-Allow-Origin':'*','Access-Control-Allow-Methods':'GET,POST,OPTIONS','Access-Control-Allow-Headers':'authorization,apikey,content-type,x-radar-ext' };
 const NO_OWNER_GET = new Set(['getUsers','getBotdogCampaigns']);
 const APP_ORIGIN_RE = /^https:\/\/(radar\.gershon\.ai|radar\.gershoncrm\.com|[a-z0-9-]+\.gershon-radar\.pages\.dev|gershon-radar\.pages\.dev)$/i;
 const EXT_GET = new Set(['','getSources','getBridges','getConfig','resolvePending','salesnavPending','salesnavBridgesPending']);
@@ -138,6 +142,7 @@ Deno.serve(async (req)=>{
     if(req.method==='GET'){
       const cb=url.searchParams.get('callback')||'_cb';const action=url.searchParams.get('action')||'';const own=cleanOwner(url.searchParams.get('owner'));
       if((!server&&!EXT_GET.has(action))||(action==='getUsers'&&!trusted))return jsonp(cb,LOCKED);
+      if(!server&&own&&(await extCaller(own,req.headers.get('x-radar-ext')))==='refused')return jsonp(cb,EXT_REFUSED);
       if(await accountRetired(own))return jsonp(cb,RETIRED_ACCOUNT);
       if(!own&&!NO_OWNER_GET.has(action)){
         return jsonp(cb,{success:false,ok:false,error:NO_OWNER_MSG,no_owner:true,rows:[],excluded_leads:'[]',sources:[],bridges:[],lead_ids:[],urns:[],pending_total:0,list_url:'',list_id:''});
@@ -191,8 +196,12 @@ Deno.serve(async (req)=>{
     }
     if(req.method==='POST'){
       let p:any={};try{p=JSON.parse(await req.text());}catch{return json({ok:false,error:'bad JSON'},400);}
-      if(!trusted&&!(await extValueOk(p.secret)))return json({ok:false,error:'unauthenticated'},401);
       const own=cleanOwner(p.owner);
+      if(!trusted){
+        const caller=await extCaller(own,req.headers.get('x-radar-ext'));
+        if(caller==='refused')return json(EXT_REFUSED,401);
+        if(caller==='legacy'&&!(await extValueOk(p.secret)))return json({ok:false,error:'unauthenticated'},401);
+      }
       if(await accountRetired(own))return json(RETIRED_ACCOUNT,409);
       const a=Array.isArray(p.leads)?'__ingest':(p.action||'');
       if((!server&&!EXT_POST.has(a))||(NO_OWNER_POST.has(a)&&!trusted))return json(LOCKED,403);
