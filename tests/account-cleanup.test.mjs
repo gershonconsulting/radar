@@ -22,7 +22,7 @@ assert.match(await retiredRead.text(), /account_retired/);
 assert.equal(calls.length, 1, 'no client data read for a retired account');
 const { readFileSync } = await import('node:fs');
 const source = readFileSync(new URL('../supabase/functions/hub/index.ts', import.meta.url), 'utf8');
-const testSecret = source.match(/const INGEST_SECRET = ['"]([^'"]+)['"]/)[1];
+const testSecret = readFileSync(new URL('../salesnav-radar-extension/sync-core.js', import.meta.url), 'utf8').match(/const INGEST_SECRET = '([^']+)'/)[1];
 const retiredWrite = await handler(new Request('https://fn.test/hub', { method: 'POST', body: JSON.stringify({ owner: 'legacy-account', secret: testSecret, action: 'setBridgeActive', urn: 'bridge', active: true }) }));
 assert.equal(retiredWrite.status, 409);
 assert(!calls.some(c => c.method !== 'GET'), 'retired collector cannot mutate the database');

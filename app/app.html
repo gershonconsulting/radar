@@ -1179,9 +1179,9 @@ const CONFIG = {
   // All backend calls route through the Cloudflare Pages proxy (/api/hub). The proxy validates
   // the LinkedIn session cookie server-side and injects the verified owner + HUB_SECRET, so the
   // browser never holds the hub secret and data stays scoped per user. Same-origin → cookie sent.
-  WEBAPP_URL: 'https://pkzeeqehwmtnqxdpdesl.supabase.co/functions/v1/hub',
+  WEBAPP_URL: '/api/hub',
   // Read-only companion function: per-bridge yield + verdict (see Supabase fn `bridge-health`).
-  HEALTH_URL: 'https://pkzeeqehwmtnqxdpdesl.supabase.co/functions/v1/bridge-health',
+  HEALTH_URL: '/api/bridge-health',
   // bridge (person) -> the Source organization they represent.
   // Deliberately EMPTY: every account starts with a blank slate. Sources and bridges come
   // from the user's own hub data (getSources / getBridges). Never seed demo organizations
@@ -1325,7 +1325,7 @@ async function addSource() {
   let effectiveDiscover = discoverNow;
   st.textContent = 'Adding…';
   try {
-    const resp = await fetch(CONFIG.WEBAPP_URL, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify({ secret: 'radar_7Kq3mZ9pX2vL8nT', action: 'addSource', name: srcName, linkedin_url: url, category: cat, org_id: orgId, discover_keyword: keyword, discover_now: effectiveDiscover }) });
+    const resp = await fetch(CONFIG.WEBAPP_URL, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify({ action: 'addSource', name: srcName, linkedin_url: url, category: cat, org_id: orgId, discover_keyword: keyword, discover_now: effectiveDiscover }) });
     const d = await resp.json();
     if (d.saved) {
       st.textContent = effectiveDiscover
@@ -1359,7 +1359,7 @@ async function addBridgeManual() {
   const urn = 'manual:' + slug;
   st.textContent = 'Adding…';
   try {
-    const resp = await fetch(CONFIG.WEBAPP_URL, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify({ secret: 'radar_7Kq3mZ9pX2vL8nT', action: 'addBridges', source: source || 'Manual', bridges: [{ name: name, title: title, urn: urn, linkedin_url: publicUrl, connection: conn, active: true }] }) });
+    const resp = await fetch(CONFIG.WEBAPP_URL, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify({ action: 'addBridges', source: source || 'Manual', bridges: [{ name: name, title: title, urn: urn, linkedin_url: publicUrl, connection: conn, active: true }] }) });
     const d = await resp.json();
     if (d && (d.saved || d.added != null || d.success)) {
       st.textContent = '✓ Bridge added under "' + (source || 'Manual') + '" — name, title and degree fill in from the profile on the next sync.';
@@ -1449,7 +1449,7 @@ async function setBridgeActive(urn, active, statusEl) {
   try {
     const resp = await fetch(CONFIG.WEBAPP_URL, {
       method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' },
-      body: JSON.stringify({ secret: 'radar_7Kq3mZ9pX2vL8nT', action: 'setBridgeActive', urn: urn, active: active })
+      body: JSON.stringify({ action: 'setBridgeActive', urn: urn, active: active })
     });
     const d = await resp.json();
     if (d && (d.saved || d.success)) {
@@ -1467,7 +1467,7 @@ async function deleteBridge(urn){
   try {
     const resp = await fetch(CONFIG.WEBAPP_URL, {
       method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' },
-      body: JSON.stringify({ secret: 'radar_7Kq3mZ9pX2vL8nT', action: 'deleteBridge', urn: urn })
+      body: JSON.stringify({ action: 'deleteBridge', urn: urn })
     });
     const d = await resp.json();
     return !!(d && (d.saved || d.success || d.deleted));
@@ -2140,7 +2140,7 @@ async function obSaveBotdog(){
   if (st){ st.className='ob-status'; st.textContent='Testing…'; }
   if (btn) btn.disabled = true;
   try {
-    const resp = await fetch(CONFIG.WEBAPP_URL, { method:'POST', headers:{ 'Content-Type':'text/plain;charset=utf-8' }, body: JSON.stringify({ secret:'radar_7Kq3mZ9pX2vL8nT', action:'setConfig', botdog_api_key: key }) });
+    const resp = await fetch(CONFIG.WEBAPP_URL, { method:'POST', headers:{ 'Content-Type':'text/plain;charset=utf-8' }, body: JSON.stringify({ action:'setConfig', botdog_api_key: key }) });
     const data = await resp.json();
     if (!data.saved) { if (st){ st.className='ob-status err'; st.textContent='Error: ' + JSON.stringify(data); } if (btn) btn.disabled=false; return; }
     // Re-check backend key status to confirm the key is valid.
@@ -3273,7 +3273,7 @@ async function requestBridges(btnEl, sourceName){
   try {
     const resp = await fetch(CONFIG.WEBAPP_URL, {
       method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' },
-      body: JSON.stringify({ secret: 'radar_7Kq3mZ9pX2vL8nT', action: 'queueDiscover', name: sourceName, discover_keyword: kw })
+      body: JSON.stringify({ action: 'queueDiscover', name: sourceName, discover_keyword: kw })
     });
     const d = await resp.json();
     if (d && (d.saved || d.success)) {
@@ -3710,7 +3710,7 @@ async function saveSettings() {
   if (!botdog && !resend && !pappers) { status.textContent = 'Enter at least one key.'; return; }
   status.textContent = 'Saving…';
   try {
-    const resp = await fetch(CONFIG.WEBAPP_URL, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify({ secret: 'radar_7Kq3mZ9pX2vL8nT', action: 'setConfig', botdog_api_key: botdog, resend_api_key: resend, pappers_api_key: pappers }) });
+    const resp = await fetch(CONFIG.WEBAPP_URL, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify({ action: 'setConfig', botdog_api_key: botdog, resend_api_key: resend, pappers_api_key: pappers }) });
     const data = await resp.json();
     status.textContent = data.saved ? 'Saved!' : 'Error: ' + JSON.stringify(data);
     if (data.saved) await loadKeyStatus();
@@ -3734,7 +3734,7 @@ async function saveIcpTemplate() {
   }
   status.textContent = 'Saving…';
   try {
-    const resp = await fetch(CONFIG.WEBAPP_URL, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify({ secret: 'radar_7Kq3mZ9pX2vL8nT', action: 'setConfig', salesnav_search_template: url }) });
+    const resp = await fetch(CONFIG.WEBAPP_URL, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify({ action: 'setConfig', salesnav_search_template: url }) });
     const data = await resp.json();
     status.textContent = data.saved ? 'Saved! Radar will use this as your prospect definition.' : 'Error: ' + JSON.stringify(data);
     if (data.saved) {
@@ -3775,7 +3775,7 @@ async function saveSalesNavList() {
   if (url && bUrl && url === bUrl)  { status.textContent = 'Use two different lists — prospects and bridges are worked in completely different ways.'; return; }
   status.textContent = 'Saving…';
   try {
-    const resp = await fetch(CONFIG.WEBAPP_URL, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify({ secret: 'radar_7Kq3mZ9pX2vL8nT', action: 'setConfig', salesnav_list_url: url, salesnav_bridges_list_url: bUrl }) });
+    const resp = await fetch(CONFIG.WEBAPP_URL, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify({ action: 'setConfig', salesnav_list_url: url, salesnav_bridges_list_url: bUrl }) });
     const data = await resp.json();
     status.textContent = data.saved ? 'Saved!' : 'Error: ' + JSON.stringify(data);
     if (data.saved) {
@@ -3849,7 +3849,7 @@ async function saveLeadTarget() {
   const st = document.getElementById('leadTargetStatus');
   if (st) st.textContent = 'Saving…';
   try {
-    const resp = await fetch(CONFIG.WEBAPP_URL, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify({ secret: 'radar_7Kq3mZ9pX2vL8nT', action: 'setConfig', daily_lead_target: String(val) }) });
+    const resp = await fetch(CONFIG.WEBAPP_URL, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify({ action: 'setConfig', daily_lead_target: String(val) }) });
     const d = await resp.json();
     if (st) st.textContent = d.saved ? ('Saved — aiming for ' + val + ' new leads/day.') : ('Error: ' + JSON.stringify(d));
     if (d.saved) {
@@ -3987,7 +3987,7 @@ function sendFeedback(){
   // Best-effort server-side log; never blocks the email.
   try {
     fetch(CONFIG.WEBAPP_URL, { method:'POST', headers:{'Content-Type':'text/plain;charset=utf-8'}, credentials:'same-origin',
-      body: JSON.stringify({ secret:'radar_7Kq3mZ9pX2vL8nT', action:'feedback', type: type, body: body, page: location.href, ua: navigator.userAgent }) }).catch(function(){});
+      body: JSON.stringify({ action:'feedback', type: type, body: body, page: location.href, ua: navigator.userAgent }) }).catch(function(){});
   } catch(e) {}
   window.location.href = mail;
   st.innerHTML = '✉️ Opening your email app with this addressed to <strong>' + SUPPORT_EMAIL + '</strong> — press Send to deliver it. ' +
@@ -4096,7 +4096,7 @@ async function testAllKeys() {
   const st = document.getElementById('testKeysStatus');
   if (st) st.textContent = 'Testing keys against Botdog, Resend and Pappers…';
   try {
-    const resp = await fetch(CONFIG.WEBAPP_URL, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify({ secret: 'radar_7Kq3mZ9pX2vL8nT', action: 'testKeys' }) });
+    const resp = await fetch(CONFIG.WEBAPP_URL, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify({ action: 'testKeys' }) });
     const d = await resp.json();
     if (d && d.ok) {
       const mark = (set, valid) => !set ? 'not set' : (valid ? 'valid ✓' : 'invalid ✗');
@@ -4166,7 +4166,7 @@ async function saveCampaign(){
   if (!id && !bid) { status.textContent = 'Select at least one campaign or paste an ID.'; return; }
   status.textContent = 'Saving…';
   try {
-    const resp = await fetch(CONFIG.WEBAPP_URL, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify({ secret: 'radar_7Kq3mZ9pX2vL8nT', action: 'setConfig', botdog_campaign_id: id, botdog_campaign_name: name, botdog_bridges_campaign_id: bid, botdog_bridges_campaign_name: bname }) });
+    const resp = await fetch(CONFIG.WEBAPP_URL, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify({ action: 'setConfig', botdog_campaign_id: id, botdog_campaign_name: name, botdog_bridges_campaign_id: bid, botdog_bridges_campaign_name: bname }) });
     const data = await resp.json();
     status.textContent = data.saved ? '✓ Campaigns saved — prospects → prospects campaign, bridges → bridges campaign.' : 'Error: ' + JSON.stringify(data);
     // Hand the bridges campaign id to the Chrome extension so its sync invites bridges there.
@@ -4264,7 +4264,7 @@ async function initAuth(){
   initExtDetect();
   // Record this login in the Users store (fire-and-forget, through the authenticated proxy).
   try { fetch(CONFIG.WEBAPP_URL, { method:'POST', headers:{'Content-Type':'text/plain;charset=utf-8'}, credentials:'same-origin',
-    body: JSON.stringify({ secret:'radar_7Kq3mZ9pX2vL8nT', action:'logLogin', email:user.email, name:user.name, linkedin_sub:user.sub }) }); } catch(e) {}
+    body: JSON.stringify({ action:'logLogin', email:user.email, name:user.name, linkedin_sub:user.sub }) }); } catch(e) {}
 }
 initAuth();
 </script>

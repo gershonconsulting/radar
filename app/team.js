@@ -13,7 +13,7 @@
 (function () {
   'use strict';
   var API = '/api/team';
-  var HUB = 'functions/v1/hub';
+  var HUB = '/api/hub';
   var SEMI_ACTIONS = { addSource: 1, addBridges: 1, setBridgeActive: 1, setSourcePriority: 1, queueDiscover: 1, feedback: 1, logLogin: 1 };
   var VIEWER_ACTIONS = { feedback: 1, logLogin: 1, pushLog: 1 };
   var LABEL = { owner: 'Owner', full: 'Full', semi: 'Semi', viewer: 'Viewer' };

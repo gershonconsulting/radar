@@ -15,7 +15,17 @@ import { rmWindow, rmAccount, rmUserPdf, rmEstatePdf, rmEstate, rmUserHtml, rmEs
 
 const SB_URL = Deno.env.get('SUPABASE_URL')!;
 const SB_KEY = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!;
-const CRON_SECRET = 'radar_7Kq3mZ9pX2vL8nT';
+// Server secret (2026-12-24): lives only in Supabase Vault (radar_server_secret) and is checked in the database.
+// It replaces the shared value that used to be written here and in the browser. Fails closed.
+async function serverSecretOk(provided: unknown): Promise<boolean> {
+  const p = String(provided ?? '');
+  if (p.length < 32) return false;
+  try {
+    const key = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!;
+    const r = await fetch(`${Deno.env.get('SUPABASE_URL')}/rest/v1/rpc/radar_server_secret_ok`, { method: 'POST', headers: { apikey: key, Authorization: `Bearer ${key}`, 'Content-Type': 'application/json' }, body: JSON.stringify({ p }) });
+    return r.ok && (await r.json()) === true;
+  } catch { return false; }
+}
 const GLOBAL_OWNER_KEY = 'xTVW0K1qKi';
 const TZ = 'America/New_York';
 const FROM = 'Radar <radar@gershon.ai>';
@@ -70,7 +80,7 @@ Deno.serve(async (req: Request) => {
   const url = new URL(req.url);
   let secret = url.searchParams.get('secret');
   if (!secret && req.method === 'POST') { try { secret = (await req.json())?.secret ?? null; } catch { secret = null; } }
-  if (secret !== CRON_SECRET) return json({ ok: false, error: 'unauthorized' }, 401);
+  if (!(await serverSecretOk(secret))) return json({ ok: false, error: 'unauthorized' }, 401);
 
   const month = url.searchParams.get('month') || prevMonthEt();
   if (!/^\d{4}-\d{2}$/.test(month)) return json({ ok: false, error: 'month must be YYYY-MM' }, 400);

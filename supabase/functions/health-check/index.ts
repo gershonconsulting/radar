@@ -21,7 +21,17 @@
 import { gaSubject, clientOf, personOf } from '../_shared/ga-subject.js';
 const SB_URL = Deno.env.get('SUPABASE_URL')!;
 const SB_KEY = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!;
-const CRON_SECRET = 'radar_7Kq3mZ9pX2vL8nT';
+// Server secret (2026-12-24): lives only in Supabase Vault (radar_server_secret) and is checked in the database.
+// It replaces the shared value that used to be written here and in the browser. Fails closed.
+async function serverSecretOk(provided: unknown): Promise<boolean> {
+  const p = String(provided ?? '');
+  if (p.length < 32) return false;
+  try {
+    const key = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!;
+    const r = await fetch(`${Deno.env.get('SUPABASE_URL')}/rest/v1/rpc/radar_server_secret_ok`, { method: 'POST', headers: { apikey: key, Authorization: `Bearer ${key}`, 'Content-Type': 'application/json' }, body: JSON.stringify({ p }) });
+    return r.ok && (await r.json()) === true;
+  } catch { return false; }
+}
 const GLOBAL_OWNER_KEY = 'xTVW0K1qKi';
 const FROM = 'GC Radar <radar@gershon.ai>';
 const STALE_HOURS = 36;      // no capture in this many WORKING hours (Mon-Fri ET; with bridges present) => alert
@@ -62,7 +72,7 @@ Deno.serve(async (req)=>{
   let dry=['1','true'].includes(new URL(req.url).searchParams.get('dry')||'');
   if(req.method==='GET')provided=new URL(req.url).searchParams.get('secret');
   else if(req.method==='POST'){try{const b=await req.json();provided=b?.secret??null;if(b?.dry===true||b?.dry===1||b?.dry==='1')dry=true;}catch(_){provided=null;}if(!provided)provided=new URL(req.url).searchParams.get('secret');}
-  if(provided!==CRON_SECRET)return json({ok:false,error:'unauthorized'},401);
+  if(!(await serverSecretOk(provided)))return json({ok:false,error:'unauthorized'},401);
   const resendKey=dry?null:await loadResendKey();if(!dry&&!resendKey)return json({ok:false,error:'no resend key'},200);
   let users:any[];try{users=await sb(`users?select=owner_key,email,display_name,is_admin,status&email=not.is.null&or=(status.eq.active,is_admin.eq.true)`);}catch(e){return json({ok:false,error:'load users: '+String(e)},200);}
   // Dry runs may simulate another clock (?now=ISO) to check e.g. the Monday 06:00 UTC run; never used when sending.

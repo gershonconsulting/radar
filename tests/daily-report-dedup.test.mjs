@@ -34,6 +34,7 @@ globalThis.Deno = {
 };
 const DAY_START = '2026-11-13T05:00:00.000Z';   // ET midnight, Nov 13 (EST, UTC-5)
 globalThis.fetch = async (url, opts = {}) => {
+  if (String(url).includes('/rpc/radar_server_secret_ok')) return Response.json(JSON.parse(opts.body).p === 'test-server-secret-0123456789abcdef0123');
   const u = String(url);
   const ok = (body) => new Response(JSON.stringify(body), { status: 200, headers: { 'Content-Type': 'application/json' } });
   if (u === 'https://radar.gershoncrm.com/api/health') {   // v10: site domain
@@ -64,7 +65,7 @@ globalThis.fetch = async (url, opts = {}) => {
 const mod = await import(pathToFileURL(path.join(root, 'supabase/functions/daily-report/index.ts')).href);
 async function send(over, resend) {
   S = scenario({ ...over, resend });
-  const res = await handler(new Request(`https://fn.test/daily-report?secret=radar_7Kq3mZ9pX2vL8nT&date=${S.date}${over.qs || ''}`));
+  const res = await handler(new Request(`https://fn.test/daily-report?secret=test-server-secret-0123456789abcdef0123&date=${S.date}${over.qs || ''}`));
   return res.json();
 }
 const keys = [];

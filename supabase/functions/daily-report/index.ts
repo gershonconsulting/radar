@@ -33,7 +33,17 @@ import { isTestAccount } from '../_shared/test-accounts.js';
 const REPORT_VERSION = 'v10.6';
 const SB_URL = Deno.env.get('SUPABASE_URL')!;
 const SB_KEY = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!;
-const CRON_SECRET = 'radar_7Kq3mZ9pX2vL8nT';
+// Server secret (2026-12-24): lives only in Supabase Vault (radar_server_secret) and is checked in the database.
+// It replaces the shared value that used to be written here and in the browser. Fails closed.
+async function serverSecretOk(provided: unknown): Promise<boolean> {
+  const p = String(provided ?? '');
+  if (p.length < 32) return false;
+  try {
+    const key = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!;
+    const r = await fetch(`${Deno.env.get('SUPABASE_URL')}/rest/v1/rpc/radar_server_secret_ok`, { method: 'POST', headers: { apikey: key, Authorization: `Bearer ${key}`, 'Content-Type': 'application/json' }, body: JSON.stringify({ p }) });
+    return r.ok && (await r.json()) === true;
+  } catch { return false; }
+}
 const GLOBAL_OWNER_KEY = 'xTVW0K1qKi';
 const TZ = 'America/New_York';
 const APP_URL = 'https://radar.gershoncrm.com/app.html';
@@ -753,7 +763,7 @@ Deno.serve(async (req: Request): Promise<Response> => {
   if (req.method === 'POST' && !provided) {
     try { provided = (await req.json())?.secret ?? null; } catch { provided = null; }
   }
-  if (provided !== CRON_SECRET) return json({ ok: false, error: 'unauthorized' }, 401);
+  if (!(await serverSecretOk(provided))) return json({ ok: false, error: 'unauthorized' }, 401);
 
   const dry = url.searchParams.get('dry') === '1';
   const force = url.searchParams.get('force') === '1';

@@ -91,7 +91,7 @@ Deployed verbatim in project `pkzeeqehwmtnqxdpdesl`. It: authenticates the secre
 // is wrong (no noise on healthy days). Triggered by POST { secret } or GET ?secret=.
 const SB_URL = Deno.env.get('SUPABASE_URL')!;
 const SB_KEY = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!;
-const CRON_SECRET = 'radar_7Kq3mZ9pX2vL8nT';   // <-- change per project
+const CRON_SECRET = '<value from Supabase Vault: radar_server_secret>';   // <-- change per project
 const GLOBAL_OWNER_KEY = 'xTVW0K1qKi';
 const STALE_HOURS = 36;      // no capture in this many hours (with bridges present) => alert
 const REALERT_HOURS = 20;    // don't re-alert the same owner more often than this
@@ -151,7 +151,7 @@ select cron.schedule(
   select net.http_post(
     url    := 'https://pkzeeqehwmtnqxdpdesl.supabase.co/functions/v1/health-check',
     headers:= '{"Content-Type":"application/json"}'::jsonb,
-    body   := '{"secret":"radar_7Kq3mZ9pX2vL8nT"}'::jsonb
+    body   := '{"secret":"<value from Supabase Vault: radar_server_secret>"}'::jsonb
   );
   $$
 );
@@ -167,7 +167,7 @@ Trigger it on demand (bypassing the cron) to verify wiring end-to-end:
 select net.http_post(
   url    := 'https://pkzeeqehwmtnqxdpdesl.supabase.co/functions/v1/health-check',
   headers:= '{"Content-Type":"application/json"}'::jsonb,
-  body   := '{"secret":"radar_7Kq3mZ9pX2vL8nT"}'::jsonb
+  body   := '{"secret":"<value from Supabase Vault: radar_server_secret>"}'::jsonb
 );
 -- then inspect the response:
 select id, status_code, content from net._http_response order by id desc limit 1;

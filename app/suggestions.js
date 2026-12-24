@@ -12,7 +12,6 @@
 // Loaded by functions/_middleware.js (item 6), like sources-list.js.
 (function(){
   if (window.__radarSuggest) return; window.__radarSuggest = true;
-  var SECRET = 'radar_7Kq3mZ9pX2vL8nT';
   var SUG = null, busy = {};
   function n(s){ return String(s||'').toLowerCase().replace(/[^a-z0-9]+/g,' ').trim(); }
   function e(s){ return String(s==null?'':s).replace(/[&<>"']/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c];}); }
@@ -103,7 +102,7 @@
   }
 
   async function post(payload){
-    var r = await fetch(CONFIG.WEBAPP_URL, { method:'POST', headers:{'Content-Type':'text/plain;charset=utf-8'}, body: JSON.stringify(Object.assign({secret:SECRET}, payload)) });
+    var r = await fetch(CONFIG.WEBAPP_URL, { method:'POST', headers:{'Content-Type':'text/plain;charset=utf-8'}, body: JSON.stringify(payload) });
     var d = await r.json().catch(function(){return {};});
     if (!r.ok || !(d && (d.saved || d.ok || d.success))) throw new Error((d && d.error) || ('HTTP '+r.status));
     return d;
