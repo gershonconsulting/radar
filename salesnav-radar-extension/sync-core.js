@@ -311,7 +311,65 @@ async function deferAutoRun(trigger) {
   }
   return false;
 }
+// ===== Interrupted runs (1.19.4) =====
+// radar_last_run_at is stamped when a run STARTS, so a run cut off half way (Chrome closed, worker
+// killed, computer frozen) used to count as today's run: nothing more was collected until the next
+// working day and the hub was never told. Every run now leaves an "open" marker in storage and removes
+// it when it ends. A marker with no run going on = an interrupted run: report it and run again the
+// same day. Retries obey office hours, LinkedIn holds, Radar pauses and the daily limits.
+const RUN_OPEN_KEY    = 'radar_run_open';   // { day, startedAt, retries }
+const RUN_WATCH_ALARM = 'runWatch';
+const RUN_WATCH_MIN   = 5;                  // minutes between checks while a run is open
+const RUN_RETRY_MAX   = 3;                  // automatic retries of one run per day
+let RECOVERING = false;
+async function getRunOpen() { try { return (await chrome.storage.local.get(RUN_OPEN_KEY))[RUN_OPEN_KEY] || null; } catch (e) { return null; } }
+async function openRun(retries) {
+  try {
+    await chrome.storage.local.set({ [RUN_OPEN_KEY]: { day: localDayKey(), startedAt: new Date().toISOString(), retries: retries || 0 } });
+    chrome.alarms.create(RUN_WATCH_ALARM, { delayInMinutes: RUN_WATCH_MIN, periodInMinutes: RUN_WATCH_MIN });
+  } catch (e) {}
+}
+async function closeRun() {
+  try { await chrome.storage.local.remove(RUN_OPEN_KEY); } catch (e) {}
+  try { await chrome.alarms.clear(RUN_WATCH_ALARM); } catch (e) {}
+}
+// Send the interrupted run's own log (it shows the last step reached) to the hub, then drop the marker.
+// Must be called before clearLog().
+async function reportInterruptedRun(open, next) {
+  let last = null;
+  try { last = ((await chrome.storage.local.get('radarLog')).radarLog || [])[0] || null; } catch (e) {}
+  await log('warn', 'run:interrupted', {
+    version: EXT_VERSION, startedAt: open.startedAt, retries: open.retries || 0,
+    lastStep: last ? last.msg : null, lastStepAt: last ? last.ts : null, next: next
+  });
+  await pushLog();
+  await closeRun();
+}
+async function recoverInterruptedRun(open) {
+  if (RECOVERING || SYNC_RUNNING) return { status: 'already-running' };
+  RECOVERING = true;
+  try {
+    const retries = open.retries || 0;
+    if (retries >= RUN_RETRY_MAX) {
+      await reportInterruptedRun(open, 'gave-up-today');
+      return { status: 'interrupted' };
+    }
+    await reportInterruptedRun(open, 'retry');
+    // Marked open again right away, so a second cut while the limits load is not missed either.
+    await openRun(retries + 1);
+    const r = await runSync({ resume: true, retries: retries + 1 });
+    if (r && r.status !== 'already-running') await closeRun();   // paused / held: there was no run to finish
+    try { await pushLog(); } catch (e) {}
+    return r;
+  } finally { RECOVERING = false; }
+}
+async function watchRun() {
+  if (SYNC_RUNNING || RECOVERING) return;
+  if (await getRunOpen()) await maybeAutoRun('interrupted');
+  else await closeRun();
+}
 async function maybeAutoRun(trigger) {
+  const open = (SYNC_RUNNING || RECOVERING) ? null : await getRunOpen();
   // A resume whose alarm was lost with a browser restart is still honoured on the next trigger.
   if (trigger !== 'gateResume') {
     try {
@@ -319,7 +377,12 @@ async function maybeAutoRun(trigger) {
       if (pr && pr.at && new Date(pr.at).getTime() <= Date.now()) trigger = 'gateResume';
     } catch (e) {}
   }
-  if (await deferAutoRun(trigger)) return { status: 'deferred' };
+  if (await deferAutoRun(trigger)) {
+    if (open && !SYNC_RUNNING && !RECOVERING) await reportInterruptedRun(open, 'deferred');
+    return { status: 'deferred' };
+  }
+  // Same day: run again now. Left over from an earlier day: runSync reports it and today's run goes ahead.
+  if (open && open.day === localDayKey()) return recoverInterruptedRun(open);
   if (trigger === 'gateResume') {
     // The gate held the previous run; it asked us to come back now. Not subject to the 20h rule.
     let pendingResume = null;
@@ -347,7 +410,7 @@ chrome.runtime.onInstalled.addListener(async (details) => {
 // PRIMARY trigger: the first time Chrome opens each day (gated to once/day by maybeAutoRun).
 chrome.runtime.onStartup.addListener(async () => { await applySchedule(await getSchedule()); await maybeAutoRun('startup'); });
 // BACKUP: if Chrome stays open for many hours, the daily alarm still fires it (also gated).
-chrome.alarms.onAlarm.addListener(alarm => { if (alarm.name === 'dailySync') maybeAutoRun('alarm'); if (alarm.name === 'gateResume') maybeAutoRun('gateResume'); });
+chrome.alarms.onAlarm.addListener(alarm => { if (alarm.name === 'dailySync') maybeAutoRun('alarm'); if (alarm.name === 'gateResume') maybeAutoRun('gateResume'); if (alarm.name === RUN_WATCH_ALARM) watchRun(); });
 
 // --- Messages ---
 chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
@@ -525,7 +588,12 @@ async function runSync(opts) {
     await scheduleResumeAt(new Date(Date.now() + holdMs + randInt(5, 40) * 60000), 'linkedin_hold');
     return { status: 'held', hoursLeft: Math.round(holdMs / 3600000) };
   }
+  // Checked again: another trigger may have started a run while the limits were loading.
+  if (SYNC_RUNNING) { await log('warn', 'run:already-running'); return { status: 'already-running' }; }
   SYNC_RUNNING = true;
+  const leftOpen = await getRunOpen();
+  if (leftOpen && !opts.retries) await reportInterruptedRun(leftOpen, 'new-run');
+  await openRun(opts.retries);
   // Stamp the run time up front so a near-simultaneous trigger (e.g. the +1min alarm) is gated out.
   const DAY = await getDayState();
   const firstSessionToday = DAY.sessions === 0;
@@ -534,7 +602,7 @@ async function runSync(opts) {
   await saveDayState(DAY);
   await clearLog();
   GATE_HELD = null;
-  await log('info', 'run:start', { version: EXT_VERSION, session: DAY.sessions, dayPages: DAY.pages, dayCap: limitsNow().pages_per_day, resume: !!opts.resume });
+  await log('info', 'run:start', { version: EXT_VERSION, session: DAY.sessions, dayPages: DAY.pages, dayCap: limitsNow().pages_per_day, resume: !!opts.resume, retry: opts.retries || 0 });
   try { const nk = await loadKnownIds(); await log('info', 'limits:known', { prospectsOnFile: nk }); } catch (e) {}
   if ((await limitLeft('prospects')).left <= 0) PROSPECTS_FULL = true;
   try { await ensureCaptureScript(); } catch (e) {}
@@ -912,9 +980,10 @@ async function runSync(opts) {
     notify('Sync complete', savedTotal + ' new prospects saved (' + foundTotal + ' found), ' + listedTotal + ' added to your Sales Nav list.', status === 'error' ? 'error' : undefined);
     return { status: status, found: foundTotal, saved: savedTotal, listed: listedTotal, errors: RUN_ERRORS, written: savedTotal, upserted: savedTotal };
   } finally {
+    // The run reached its end: it is not an interrupted one.
+    await closeRun();
     // Always clean up the dedicated background scrape window at the end of the run.
-    await closeScrapeWindow();
-    SYNC_RUNNING = false;
+    try { await closeScrapeWindow(); } finally { SYNC_RUNNING = false; }
   }
 }
 
