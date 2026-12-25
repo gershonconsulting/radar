@@ -1,5 +1,6 @@
 // node --experimental-strip-types tests/hub-access.test.mjs - who may read or write what (2026-12-24, v1.32.0)
 import assert from 'node:assert/strict';
+import { execFileSync } from 'node:child_process';
 import { readFileSync, readdirSync } from 'node:fs';
 import { sign } from '../functions/_lib/session.js';
 
@@ -18,7 +19,7 @@ globalThis.fetch = async (url, o = {}) => {
   if (url.includes('/rpc/radar_server_secret_ok')) return Response.json(JSON.parse(o.body).p === SERVER);
   if (url.includes('/rpc/radar_server_secret')) return Response.json(SERVER);
   if (o.method && o.method !== 'GET') { writes.push({ url, body: o.body }); return new Response(null, { status: 204 }); }
-  if (url.includes('merged_into_owner_key')) return Response.json([]);
+  if (url.includes('merged_into_owner_key') || url.includes('ext_token_required')) return Response.json([]);
   if (url.includes('key=eq.team_members')) return Response.json([{ value: JSON.stringify(team) }]);
   if (url.includes('/config?')) return Response.json([...CONFIG, ['team_members', JSON.stringify([{ token: 'INVITE-TOKEN' }])]].map(([key, value]) => ({ key, value })));
   if (o.headers?.Prefer === 'count=exact') return new Response('[]', { headers: { 'content-range': '*/0' } });
@@ -44,7 +45,7 @@ assert.match(await hub('owner=OWNERAAAAA&action=getUsers'), /sign in/);
 assert.equal((await handlers.hub(new Request('https://fn.test/hub?action=getUsers', { headers: { 'x-radar-server': 'wrong-wrong-wrong-wrong-wrong-wrong' } }))).status, 401);
 
 // 2. what the extension's public value may write
-const EXT = readFileSync(new URL('../salesnav-radar-extension/sync-core.js', import.meta.url), 'utf8').match(/const INGEST_SECRET = '([^']+)'/)[1];
+const EXT = execFileSync('unzip', ['-p', new URL('../app/radar-extension-v1.19.3.zip', import.meta.url).pathname, '*sync-core.js'], { encoding: 'utf8', maxBuffer: 1e7 }).match(/const INGEST_SECRET = '([^']+)'/)[1]; // still installed on desktops
 for (const action of ['setConfig', 'deleteBridge', 'pushTargetsAll', 'pushTargets', 'inviteUser', 'testKeys', 'addSource', 'setExcluded']) {
   writes = [];
   assert.equal((await post({ secret: EXT, owner: 'OWNERAAAAA', action, botdog_api_key: 'x', urn: 'u', name: 'n' })).status, 403, action);
@@ -54,7 +55,7 @@ for (const b of [{ action: 'pushLog', log: [] }, { action: 'setBridgeActive', ur
 assert.equal((await post({ secret: 'nope', owner: 'OWNERAAAAA', action: 'pushLog' })).status, 401);
 // every action the extension source sends is still accepted
 const src = readdirSync(new URL('../salesnav-radar-extension/', import.meta.url)).filter(f => f.endsWith('.js')).map(f => readFileSync(new URL('../salesnav-radar-extension/' + f, import.meta.url), 'utf8')).join('\n');
-const sent = new Set([...src.matchAll(/secret: INGEST_SECRET, action: '([A-Za-z]+)'/g)].map(m => m[1]).concat([...src.matchAll(/markAction: *'([A-Za-z]+)'/g)].map(m => m[1])));
+const sent = new Set([...src.matchAll(/JSON\.stringify\(\{ action: '([A-Za-z]+)'|const body = \{ action: '([A-Za-z]+)'/g)].map(m => m[1] || m[2]).concat([...src.matchAll(/markAction: *'([A-Za-z]+)'/g)].map(m => m[1])));
 assert(sent.size >= 9, 'found the extension actions');
 const allowed = readFileSync(new URL('../supabase/functions/hub/index.ts', import.meta.url), 'utf8').match(/EXT_POST = new Set\(\[([^\]]+)/)[1];
 for (const a of sent) assert(allowed.includes(`'${a}'`), 'extension action blocked: ' + a);

@@ -74,7 +74,7 @@
     window.addEventListener('radar-ext-set-owner', function (ev) {
       try {
         var d = (ev && ev.detail) || {};
-        chrome.runtime.sendMessage({ action: 'setOwner', owner: d.owner || '' }, function () {});
+        chrome.runtime.sendMessage({ action: 'setOwner', owner: d.owner || '', token: d.token || '' }, function () {});
       } catch (e) {}
     });
     // let the Radar web app say WHICH non-1st-degree bridges should get a connection invite.

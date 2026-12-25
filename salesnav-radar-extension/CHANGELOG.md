@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.20.0 — not released yet — one key per account
+The shared value every extension carried is gone. The Radar app hands this account's own key to the extension when it is open and
+signed in; every call to Radar carries it (x-radar-ext) and the server refuses a wrong one. After updating: open radar.gershon.ai
+once in that Chrome. Older versions keep working until their account is switched to key-only. tests/ext-token.test.mjs
+
 ## 1.19.3 — 2026-12-15 — new-account half limits follow the account
 The 14-day half-speed period for new accounts now uses the account's first extension run (config first_run_at, from the database) when it is earlier than this Chrome's own install date, so reinstalling the unpacked extension no longer restarts it. limits.js. tests/limits.test.js (#89)
 
