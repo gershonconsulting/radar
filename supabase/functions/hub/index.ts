@@ -1,4 +1,6 @@
-// Radar hub — Supabase Edge Function backend (v31).
+// Radar hub — Supabase Edge Function backend (v32).
+// v32 (2026-12-26): a paused or restricted LinkedIn account does nothing. The extension gets limits_pause_until (obeyed by every
+//               version since 1.17.2) and empty Sales Navigator list queues until the account is reopened in the gate.
 // v31 (2026-12-24): extension 1.20 sends a key made for one account (x-radar-ext, see _shared/ext-token.ts); older versions keep
 //               working until their account is switched to key-only.
 // v30 (2026-12-24): no 5,000-row ceiling. Prospects, lead ids and bridges are read in pages until the end (sbAll) and
@@ -14,6 +16,7 @@
 // Older versions: see git history of this file.
 import { SOLO_OWNER, extValueOk, botdogAdd, checkKeys } from './keys.ts';
 import { extCaller } from '../_shared/ext-token.ts';
+import { accountHold } from '../_shared/gate-status.ts';
 const EXT_REFUSED={success:false,ok:false,saved:false,ext_refused:true,error:'this Radar extension is not linked to the account: open radar.gershon.ai in this Chrome, signed in, or install the latest extension'};
 const SB_URL = Deno.env.get('SUPABASE_URL')!;
 const SB_KEY = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!;
@@ -95,6 +98,11 @@ async function accountRetired(o:string){
 }
 const RETIRED_ACCOUNT={success:false,ok:false,saved:false,no_owner:true,error:'account_retired: this duplicate Radar account has been reconciled. Sign out of Radar, sign in again in this Chrome profile, then reopen the extension.',rows:[],sources:[],bridges:[],lead_ids:[],urns:[]};
 function extConfig(c:any){const safe:any={};for(const k in c)if(EXT_CONFIG_RE.test(k))safe[k]=c[k];return safe;}
+async function extConfigFor(own:string,c:any){
+  const safe=extConfig(c);const h=await accountHold(own);if(!h.held)return safe;
+  const later=[h.until,safe.limits_pause_until].filter((x:string)=>Date.parse(x||'')>0).sort((a:string,b:string)=>Date.parse(b)-Date.parse(a))[0];
+  return{...safe,limits_pause_until:later,personas_collect:'off',bridge_invites:'off'};
+}
 function redactConfig(c:any){const safe:any={};for(const k in c){if(k==='team_members')continue;safe[k]=/_api_key$/.test(k)?(c[k]?'set':''):c[k];}return safe;}
 async function writeConfig(o:string,obj:Record<string,unknown>){const now=new Date().toISOString();const rows=Object.entries(obj).filter(([,v])=>v!==undefined&&v!==null).map(([key,value])=>({owner_key:o,key,value:String(value),updated_at:now}));if(rows.length)await sb('config?on_conflict=owner_key,key',{method:'POST',body:JSON.stringify(rows),prefer:'resolution=merge-duplicates,return=minimal'});}
 function randKey(){const a='ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789';let s='';const v=crypto.getRandomValues(new Uint8Array(10));for(const x of v)s+=a[x%a.length];return s;}
@@ -151,7 +159,7 @@ Deno.serve(async (req)=>{
       if(!action){const [rows,excluded]=await Promise.all([readTargets(own),readExcluded(own)]);return jsonp(cb,{success:true,rows,excluded_leads:JSON.stringify(excluded)});}
       if(action==='getSources')return jsonp(cb,{success:true,sources:await readSources(own,fromApp)});
       if(action==='getBridges')return jsonp(cb,{success:true,bridges:await readBridges(own,!fromApp)});
-      if(action==='getConfig'){const c=await readConfig(own);return jsonp(cb,server?redactConfig(c):extConfig(c));};
+      if(action==='getConfig'){const c=await readConfig(own);return jsonp(cb,server?redactConfig(c):await extConfigFor(own,c));};
       if(action==='resolvePending'){
         const cap=Math.min(Math.max(parseInt(url.searchParams.get('cap')||'400',10)||400,1),1000);
         const rows=await sb(`targets?owner_key=eq.${enc(own)}&${NO_URL_FILTER}&lead_id=not.is.null&select=lead_id&order=collected_date.desc&limit=${cap}`);
@@ -165,6 +173,7 @@ Deno.serve(async (req)=>{
         const listId=salesnavListId(listUrl);
         const cap=Math.min(Math.max(parseInt(url.searchParams.get('cap')||'200',10)||200,1),1000);
         if(!listId)return jsonp(cb,{success:false,error:'no salesnav list configured',list_url:listUrl,list_id:'',lead_ids:[]});
+        if(!server){const h=await accountHold(own);if(h.held)return jsonp(cb,{success:true,held:h.why,list_url:listUrl,list_id:listId,lead_ids:[],pending_total:0});}
         const rows=await sb(`targets?owner_key=eq.${enc(own)}&selected=eq.true&salesnav_listed_at=is.null&lead_id=not.is.null&select=lead_id,collected_date&order=collected_date.desc&limit=${cap}`);
         const ids=(rows||[]).map((r:any)=>r.lead_id).filter(Boolean);
         const total=await countRows(`targets?owner_key=eq.${enc(own)}&selected=eq.true&salesnav_listed_at=is.null&lead_id=not.is.null&select=id`);
@@ -176,6 +185,7 @@ Deno.serve(async (req)=>{
         const listId=salesnavListId(listUrl);
         const cap=Math.min(Math.max(parseInt(url.searchParams.get('cap')||'100',10)||100,1),1000);
         if(!listId)return jsonp(cb,{success:false,error:'no salesnav bridges list configured',list_url:listUrl,list_id:'',urns:[]});
+        if(!server){const h=await accountHold(own);if(h.held)return jsonp(cb,{success:true,held:h.why,list_url:listUrl,list_id:listId,urns:[],pending_total:0});}
         const rows=await sbAll(`bridges?owner_key=eq.${enc(own)}&salesnav_listed_at=is.null&urn=not.is.null&select=id,urn,connection,added_date&order=added_date.desc,id.asc`);
         const eligible=rows.filter((b:any)=>isRealUrn(b.urn)&&!isFirstDegree(b.connection||''));
         const urns=eligible.slice(0,cap).map((b:any)=>b.urn);

@@ -475,9 +475,10 @@ async function sleepKeepAlive(ms) {
   const end = Date.now() + ms;
   while (Date.now() < end) { await sleep(Math.min(20000, end - Date.now())); try { await chrome.storage.local.get(GATE_RESUME_KEY); } catch (e) {} }
 }
-async function gateAsk(gateAction, units) {
+async function gateAsk(gateAction, units, dryRun) {
   try {
     const body = { gate_action: gateAction, units: units || 1, ext_version: EXT_VERSION };
+    if (dryRun) body.dry_run = true;
     if (CURRENT_OWNER) body.owner = CURRENT_OWNER;
     const r = await fetch(GATE_URL, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
     const d = await r.json();
@@ -485,6 +486,15 @@ async function gateAsk(gateAction, units) {
   } catch (e) {
     return { allow: false, reason: 'gate_unreachable', retry_after_seconds: 900 };
   }
+}
+// 1.20.0: is this account paused or restricted? Asked before the work that has no per-action gate check (Sales Navigator
+// list filing, Recommended Leads). A dry run: nothing is counted. No answer = stop, like every other gate check.
+async function accountPaused(context) {
+  const d = await gateAsk('profile_view', 1, true);
+  const stop = d.account_status === 'paused' || d.account_status === 'restricted' ||
+    ['account_paused', 'account_restricted', 'gate_unreachable', 'gate_bad_response', 'unauthenticated'].includes(d.reason);
+  if (stop) await log('warn', 'gate:account-paused', { context: context, reason: d.reason || d.account_status });
+  return stop;
 }
 // Returns true when the action may go ahead. Short pacing holds are waited out in place;
 // any other refusal marks the run as held (GATE_HELD) and returns false - the caller stops.
@@ -1196,6 +1206,8 @@ async function fileIntoSalesNavList(kind) {
     return { ok: true, added: 0 };
   }
 
+  if (await accountPaused(TAG)) return { ok: true, added: 0, reason: 'account_paused' };
+
   await log('info', TAG + ':start', { listId, thisRun: ids.length, pendingTotal: total });
 
   // Open the list itself in the off-screen scrape window: it is a normal Sales Nav page, so the
@@ -1586,6 +1598,7 @@ async function runRecommendedLeads(force) {
   let last = null; try { last = (await chrome.storage.local.get(RECO_LAST_KEY))[RECO_LAST_KEY] || null; } catch (e) {}
   if (!force && !recoDue(last, Date.now())) return { skipped: 'not-due' };
   if (!CURRENT_OWNER) return { skipped: 'no-owner' };
+  if (await accountPaused('recommended leads')) return { skipped: 'paused' };
   if ((await limitLeft('pages')).left < 1 || (await limitLeft('lookups')).left < 2) { await log('info', 'reco:limits-later'); return { skipped: 'limits' }; }
   const tab = await openScrapeTab('https://www.linkedin.com/sales/homepage');
   if (!tab) return { skipped: 'no-tab' };
