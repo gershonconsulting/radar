@@ -1,7 +1,7 @@
 // li-health — Radar Supabase edge function (project pkzeeqehwmtnqxdpdesl), verify_jwt OFF, secret-protected.
 // Replaces Claude scheduled tasks #39 (daily LinkedIn signal check, 401 auto-pause) and #11 (LinkedIn Safety
 // weekly grade). Scheduled by pg_cron (supabase/handoff/2026-11-24-li-health-cron.sql).
-//   POST { "secret": "...", "mode": "daily" | "weekly" | "watch", "dry": true? }   (or GET ?mode=&secret=&dry=1)
+//   POST { "secret": "...", "mode": "daily" | "weekly", "dry": true? }   (or GET ?mode=&secret=&dry=1)
 //   dry = build the email and return it as JSON; no email, no pause, no config write.
 // Secrets:
 //   LI_HEALTH_CRON_SECRET  required — same value as Vault secret li_health_cron_secret (used by the cron job)
@@ -12,7 +12,6 @@
 import postgres from 'npm:postgres@3.4.5';
 import { sendResend } from '../_shared/resend.ts';
 import { runDaily, runWeekly, SQL } from './report.ts';
-import { runWatch } from './watch.ts';
 
 const json = (o: unknown, s = 200) => new Response(JSON.stringify(o), { status: s, headers: { 'Content-Type': 'application/json' } });
 const radarSql = postgres(Deno.env.get('SUPABASE_DB_URL')!, { prepare: false, max: 1 });
@@ -21,7 +20,7 @@ const radarSql = postgres(Deno.env.get('SUPABASE_DB_URL')!, { prepare: false, ma
 // GATE_DB_URL is no longer used (it was never a valid URI).
 const BRIDGE_URL = 'https://zywlzopoxhkbblembkja.supabase.co/functions/v1/gate-bridge';
 const NAME_OF: Record<string, string> = {};
-for (const k of ['gateAccounts39', 'gateVolume39', 'pause', 'reopen', 'gateAccounts11', 'gateVolume11', 'denyReasons']) NAME_OF[(SQL as any)[k]] = k;
+for (const k of ['gateAccounts39', 'gateVolume39', 'pause', 'gateAccounts11', 'gateVolume11', 'denyReasons']) NAME_OF[(SQL as any)[k]] = k;
 async function vaultSecret(name: string): Promise<string | null> {
   try { const r = await radarSql`select decrypted_secret from vault.decrypted_secrets where name=${name} limit 1`; return r[0]?.decrypted_secret ?? null; } catch { return null; }
 }
@@ -72,8 +71,7 @@ Deno.serve(async (req) => {
   try {
     if (mode === 'daily') return json(await runDaily(deps));
     if (mode === 'weekly') return json(await runWeekly(deps));
-    if (mode === 'watch') return json(await runWatch(deps));
-    return json({ error: 'mode must be daily, weekly or watch' }, 400);
+    return json({ error: 'mode must be daily or weekly' }, 400);
   } catch (e) {
     return json({ error: (e as Error).message }, 500);
   }

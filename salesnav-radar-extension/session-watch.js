@@ -4,7 +4,7 @@
 //    LinkedIn, and the cookie's value is never stored, logged or sent.
 //  - Every 30 minutes, and at once when LinkedIn signs in or out, Radar's server gets { linkedin: in | out | unknown,
 //    since, version }. When these stop arriving, the server knows that Chrome or the extension is off.
-//  - The email is sent by the server (li-health, mode "watch"), to our team only. Nothing here emails or signs in.
+//  - The email is sent by the server (function radar-watch), to our team only. Nothing here emails or signs in.
 // Runs only after the collection disclosure was accepted, and only when this browser is linked to a Radar account.
 const SESSION_KEY    = 'radar_li_session';       // { state: 'in' | 'out', since }
 const SESSION_WAIT   = 'radar_wait_sign_in';     // a run was refused because LinkedIn is signed out
@@ -48,8 +48,8 @@ async function checkLinkedInSession() {
     }
   }
   try {
-    await fetch(WEBAPP_URL, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' },
-      body: JSON.stringify({ action: 'extState', linkedin: signedIn === null ? 'unknown' : (signedIn ? 'in' : 'out'), since: st && st.since, version: EXT_VERSION }) });
+    await fetch(WATCH_URL, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+      body: JSON.stringify({ event: 'extState', owner: CURRENT_OWNER, linkedin: signedIn === null ? 'unknown' : (signedIn ? 'in' : 'out'), since: st && st.since, version: EXT_VERSION }) });
   } catch (e) {}
   return signedIn;
 }

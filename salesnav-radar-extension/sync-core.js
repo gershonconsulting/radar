@@ -24,6 +24,7 @@ try { importScripts('session-watch.js'); } catch (e) { console.error('[Radar] se
 // 1 unit = 1 search results page (25 cards) or 1 lead page - not 1 row.
 // Fails CLOSED: if the gate cannot be reached, Radar holds and retries later.
 const GATE_URL = 'https://pkzeeqehwmtnqxdpdesl.supabase.co/functions/v1/radar-gate';
+const WATCH_URL = 'https://pkzeeqehwmtnqxdpdesl.supabase.co/functions/v1/radar-watch';   // 1.21.0 sign of life, session-watch.js
 const GATE_MAX_PACING_WAIT_S = 420;   // wait in place for short pacing holds, stop for anything longer
 const GATE_RESUME_KEY = 'radar_gate_resume';
 let GATE_HELD = null;                 // set when this run was stopped by the gate
@@ -213,7 +214,7 @@ const OWNER_READY = (async function(){ try { const r = await chrome.storage.loca
   self.fetch = async function(input, init){
     try {
       const u = (typeof input === 'string') ? input : (input && input.url) || '';
-      if (u && (u.indexOf(WEBAPP_URL) === 0 || u === GATE_URL)) {
+      if (u && (u.indexOf(WEBAPP_URL) === 0 || u === GATE_URL || u === WATCH_URL)) {
         await OWNER_READY;
         init = Object.assign({}, init, { headers: Object.assign({}, init && init.headers, { 'x-radar-ext': CURRENT_TOKEN }) });
       }

@@ -8,7 +8,7 @@ Repository source versions, re-inspected on 2026-12-01 (rebuilt from PR #42 on t
 | Extension source | 1.21.0 (not published) | `version` in `salesnav-radar-extension/manifest.json` |
 | Published extension download marker | 1.19.3 | `LATEST_EXT` in `functions/_lib/version.js`; advance only after publishing the matching artifact |
 | EOD cron Worker | Git commit of `cron/` | No independent semantic version; `cron/package.json` declares module type only |
-| Supabase hub | v33 (v32 deployed) | Source header in `supabase/functions/hub/index.ts`; deployment revision numbers are separate |
+| Supabase hub | v32 | Source header in `supabase/functions/hub/index.ts`; deployment revision numbers are separate |
 | Supabase daily-report | v10.6 | `REPORT_VERSION` in `supabase/functions/daily-report/index.ts` |
 | Supabase health-check | v4-working-hours | Response `version` in `supabase/functions/health-check/index.ts` |
 | Supabase monthly-report | v1.1 | Source header in `supabase/functions/monthly-report/index.ts`; renderer in `report.js` |

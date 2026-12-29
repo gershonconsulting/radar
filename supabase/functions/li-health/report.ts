@@ -49,8 +49,6 @@ export const SQL = {
   gateClients: `select owner_key, ext_version, seen_at from gate_clients order by seen_at desc;`,
   loginOf: `select owner_key, at, detail->>'email' as email, detail->>'name' as name from activity_log where action='login' and owner_key=$1 order by at desc limit 1;`,
   pause: `update li_gate_accounts set status='paused', notes = coalesce(notes,'') || $2, updated_at = now() where account_key=$1 and status not in ('paused','restricted') returning account_key;`,
-  // Radar watch: our own pause ends by itself. The conditions are in the query too, so nothing else can be reopened.
-  reopen: `update li_gate_accounts set status='open', daily_cap = case when coalesce(daily_cap,0)=0 then 45 else least(daily_cap,80) end, weekly_cap = case when coalesce(weekly_cap,0)=0 then 225 else least(weekly_cap,400) end, hourly_cap = case when coalesce(hourly_cap,0)=0 then 13 else least(hourly_cap,20) end, notes = coalesce(notes,'') || $2, updated_at = now() where account_key=$1 and status='paused' and updated_at < now()-interval '48 hours' and coalesce(notes,'') !~* 'do not reopen' returning account_key;`,
   // task #11
   gateAccounts11: `select account_key, label, status, restricted_until, daily_cap, weekly_cap, hourly_cap, notes, updated_at from li_gate_accounts order by account_key;`,
   gateVolume11: `select account_key, count(*) filter (where ts > now()-interval '24 hours') as v24, count(*) filter (where ts > now()-interval '7 days') as v7d, count(*) filter (where decision='deny' and ts > now()-interval '7 days') as denies_7d, max(ts) as last_action, count(*) as total_rows from li_gate_ledger group by account_key order by account_key;`,

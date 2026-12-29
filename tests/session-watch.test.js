@@ -28,7 +28,7 @@ function browser({ consent = true, linked = true, li = true, office = true } = {
   c.importScripts = (...f) => f.forEach(x => vm.runInContext(fs.readFileSync(path.join(dir, x), 'utf8'), c));
   c.importScripts('service-worker.js');
   c.inWorkWindow = () => office;
-  b.c = c; b.beats = () => b.posts.filter(p => p.b && p.b.action === 'extState').map(p => p.b);
+  b.c = c; b.beats = () => b.posts.filter(p => p.b && p.b.event === 'extState').map(p => p.b);
   b.fire = async (n, ...a) => { for (const f of b.on[n]) f(...a); await tick(); };
   b.log = () => (b.stored.radarLog || []).map(e => e.msg);
   return b;
@@ -40,7 +40,7 @@ test('every 30 minutes the server hears that LinkedIn is signed in, with this ac
   assert.equal(b.alarms.radarBeat.periodInMinutes, 30);
   await b.fire('alarm', { name: 'radarBeat' });
   assert.equal(b.beats().length, 1); assert.equal(b.beats()[0].linkedin, 'in'); assert.equal(b.beats()[0].owner, 'OWNERAAAAA'); assert.equal(b.beats()[0].version, '1.21.0');
-  assert.equal(b.posts[0].h['x-radar-ext'], 'a'.repeat(64));
+  assert.equal(b.posts[0].h['x-radar-ext'], 'a'.repeat(64)); assert.match(b.posts[0].u, /\/functions\/v1\/radar-watch$/);
   assert(!JSON.stringify([b.posts, b.stored]).includes(COOKIE));
   assert(b.posts.every(p => !/linkedin\.com/.test(p.u)), 'no request to LinkedIn');
 });

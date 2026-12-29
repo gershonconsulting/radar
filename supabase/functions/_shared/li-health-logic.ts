@@ -7,8 +7,8 @@
  * No I/O here: every function takes plain data, so tests/li-health.test.mjs can run it with Node.
  */
 
-export const H = 3600000;
-export const TZ = 'America/New_York';
+import { accountKeyOf, esc, etDay, H, TZ, workingHoursBetween } from './watch-base.ts';
+export { accountKeyOf, esc, H, TZ, workingHoursBetween };
 
 // Known long-term silent accounts (task #39): not news unless they START producing data.
 export const KNOWN_SILENT = ['radar-uaZAWIvJMU', 'radar-bz3NkpOfOa'];
@@ -26,26 +26,8 @@ export function ownerKeyOf(accountKey: string): string {
   if (accountKey === 'olivier-primary') return 'xTVW0K1qKi';
   return accountKey.startsWith('radar-') ? accountKey.slice(6) : accountKey;
 }
-export function accountKeyOf(ownerKey: string): string {
-  return ownerKey === 'xTVW0K1qKi' ? 'olivier-primary' : 'radar-' + ownerKey;
-}
 export const isTemplate = (k: string) => k.endsWith('-template');
 
-// ---------- working hours (Mon-Fri, America/New_York) — same method as health-check v4 ----------
-function tzOffsetMs(ms: number) {
-  const p: Record<string, string> = {};
-  for (const x of new Intl.DateTimeFormat('en-US', { timeZone: TZ, hourCycle: 'h23', year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', second: '2-digit' }).formatToParts(new Date(ms))) p[x.type] = x.value;
-  return Date.UTC(+p.year, +p.month - 1, +p.day, +p.hour, +p.minute, +p.second) - Math.floor(ms / 1000) * 1000;
-}
-function etDay(ms: number) { const l = new Date(ms + tzOffsetMs(ms)); return { y: l.getUTCFullYear(), m: l.getUTCMonth(), d: l.getUTCDate(), wd: l.getUTCDay() }; }
-function etMidnight(y: number, m: number, d: number) { const g = Date.UTC(y, m, d); let t = g - tzOffsetMs(g); t = g - tzOffsetMs(t); return t; }
-export function workingHoursBetween(fromMs: number, toMs: number): number {
-  if (!(toMs > fromMs)) return 0;
-  if (toMs - fromMs > 400 * 24 * H) return Infinity;
-  let t = fromMs, ms = 0;
-  while (t < toMs) { const e = etDay(t); const next = etMidnight(e.y, e.m, e.d + 1); const end = Math.min(next > t ? next : t + H, toMs); if (e.wd !== 0 && e.wd !== 6) ms += end - t; t = end; }
-  return ms / H;
-}
 /** YYYY-MM-DD in New York (used in idempotency keys, check ids and subjects). */
 export function nyDate(ms: number): string { const e = etDay(ms); return `${e.y}-${String(e.m + 1).padStart(2, '0')}-${String(e.d).padStart(2, '0')}`; }
 export function monD(ms: number): string { return new Intl.DateTimeFormat('en-US', { timeZone: TZ, month: 'short', day: 'numeric' }).format(new Date(ms)); }
@@ -245,4 +227,3 @@ export function subjectMark(warnings: { level: 'red' | 'orange' }[]): string {
   return warnings.some((w) => w.level === 'red') ? '🔴' : warnings.some((w) => w.level === 'orange') ? '🟠' : '✅';
 }
 
-export const esc = (s: unknown) => String(s ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c] as string));

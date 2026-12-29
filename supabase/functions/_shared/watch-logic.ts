@@ -10,7 +10,7 @@
  *   LinkedIn 401, check page, "do not reopen" note, or a pause after a recent refusal: a person decides
  *   signed out of LinkedIn  restarts once someone has signed in again on that computer
  */
-import { accountKeyOf, H, workingHoursBetween } from './li-health-logic.ts';
+import { accountKeyOf, H, workingHoursBetween } from './watch-base.ts';
 
 export const PAUSE_HOURS = 48;            // our own pause without an end date
 export const SILENT_WORKING_HOURS = 30;   // Mon-Fri hours without a sign of life

@@ -3,8 +3,7 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { planWatch, problemOf } from '../supabase/functions/_shared/watch-logic.ts';
-import { renderWatch, runWatch, WATCH_SQL, WATCH_TO } from '../supabase/functions/li-health/watch.ts';
-import { SQL } from '../supabase/functions/li-health/report.ts';
+import { GATE_SQL, renderWatch, runWatch, TEST_TO, WATCH_SQL, WATCH_TO } from '../supabase/functions/radar-watch/watch.ts';
 
 const NOW = Date.parse('2026-12-29T21:00:00Z');   // Tuesday 4 PM New York
 const ago = h => new Date(NOW - h * 3600000).toISOString();
@@ -61,11 +60,11 @@ assert.equal(planWatch([user({ last_run: ago(50), watch_state: waiting })], g, [
 assert.equal(planWatch([user({ last_run: ago(1), watch_state: waiting })], g, [], NOW).notices[0].type, 'running');
 
 // ---- whole job
-const world = (users, gates, events = [], fail = {}) => {
-  const w = { mails: [], cfg: [], gate: [] };
+const world = (users, gates, events = [], fail = {}, scope = 'all') => {
+  const w = { mails: [], cfg: [], gate: [], asked: [] };
   w.d = { now: () => NOW, dry: false,
-    radar: async (q, a) => q === WATCH_SQL.users ? users : q === WATCH_SQL.events ? events : q === SQL.configSet ? (w.cfg.push(a), []) : q === SQL.configGet ? [] : assert.fail(q),
-    gate: async (q, a) => { if (fail.gate) throw new Error('HTTP 500'); if (q === SQL.gateAccounts11) return gates; assert.equal(q, SQL.reopen); w.gate.push(a); return [{ account_key: a[0] }]; },
+    radar: async (q, a) => q === WATCH_SQL.users ? (w.asked.push(a), users) : q === WATCH_SQL.events ? events : q === WATCH_SQL.configSet ? (w.cfg.push(a), []) : q === WATCH_SQL.configGet ? (a[1] === 'li_watch_accounts' && scope ? [{ value: scope }] : []) : assert.fail(q),
+    gate: async (q, a) => { if (fail.gate) throw new Error('HTTP 500'); if (q === GATE_SQL.gateAccounts11) return gates; assert.equal(q, GATE_SQL.reopen); w.gate.push(a); return [{ account_key: a[0] }]; },
     send: async (m, k) => { w.mails.push({ ...m, k }); return fail.mail ? { ok: false, error: 'x' } : { ok: true, id: '1' }; } };
   return w;
 };
@@ -81,24 +80,34 @@ w = world([user()], [], [], { gate: true }); await runWatch(w.d); assert.equal(w
 w = world([user(bad)], [gate({ status: 'paused', updated_at: ago(72) })]); w.d.dry = true; const dry = await runWatch(w.d); assert.equal(dry.dry, true); assert.equal(w.mails.length + w.cfg.length + w.gate.length, 0, 'dry changes nothing');
 assert(!/<script/.test(renderWatch([{ type: 'stopped', user: user({ name: '<script>x' }), problem: one({ last_run: ago(40) }), was: null }]).html));
 
+// ---- a test on one account: nobody else is looked at, and the emails stay with report@
+w = world([user(bad)], [gate()], [], {}, 'AAAAAAAAAA'); await runWatch(w.d); assert.deepEqual(w.asked, [['AAAAAAAAAA']]); assert.deepEqual(w.mails[0].to, TEST_TO); assert.deepEqual(TEST_TO, ['report@gershonconsulting.com']);
+assert(WATCH_SQL.users.includes("u.owner_key = any(string_to_array($1, ','))"));
+w = world([user(bad)], [gate({ status: 'paused', updated_at: ago(72) })], [], {}, ''); assert.equal((await runWatch(w.d)).off, true); assert.equal(w.asked.length + w.mails.length + w.cfg.length + w.gate.length, 0, 'no list = switched off');
+
 // ---- the gate side has the very same query, with its own guards
 const bridge = readFileSync(new URL('../supabase/gate-functions/gate-bridge/index.ts', import.meta.url), 'utf8');
-assert(bridge.includes('reopen: `' + SQL.reopen + '`'));
-for (const guard of ["status='paused'", "interval '48 hours'", "!~* 'do not reopen'", 'least(daily_cap,80)', 'least(weekly_cap,400)']) assert(SQL.reopen.includes(guard), guard);
+for (const k in GATE_SQL) assert(bridge.includes(k + ': `' + GATE_SQL[k] + '`'), k);
+for (const guard of ["status='paused'", "interval '48 hours'", "!~* 'do not reopen'", 'least(daily_cap,80)', 'least(weekly_cap,400)']) assert(GATE_SQL.reopen.includes(guard), guard);
 
-// ---- hub: the sign of life needs the account's own key and stores nothing else
-const SERVER = 's'.repeat(40), KEY = 'b'.repeat(64); let writes = [], handler;
-globalThis.Deno = { env: { get: k => ({ SUPABASE_URL: 'https://pkzeeqehwmtnqxdpdesl.supabase.co', SUPABASE_SERVICE_ROLE_KEY: 'k' }[k]) }, serve: f => { handler = f; } };
-globalThis.fetch = async (url, o = {}) => { url = String(url);
-  if (url.includes('radar_ext_token_ok')) return Response.json(JSON.parse(o.body).t === KEY);
-  if (url.includes('radar_server_secret_ok')) return Response.json(JSON.parse(o.body).p === SERVER);
-  if (o.method === 'POST') { writes.push({ url, body: JSON.parse(o.body) }); return new Response(null, { status: 204 }); }
-  return Response.json([]); };
-await import('../supabase/functions/hub/index.ts');
-const post = (b, h = {}) => handler(new Request('https://x.test/hub', { method: 'POST', headers: h, body: JSON.stringify({ owner: 'AAAAAAAAAA', action: 'extState', ...b }) }));
-assert.equal((await post({ linkedin: 'out' })).status, 401); assert.equal((await post({ linkedin: 'out' }, { 'x-radar-ext': 'c'.repeat(64) })).status, 401); assert.equal(writes.length, 0);
-assert.equal((await post({ linkedin: 'out', since: '2026-12-29T20:00:00Z', version: '1.21.0', cookie: 'nope' }, { 'x-radar-ext': KEY })).status, 200);
-assert.equal(writes.length, 1); assert.equal(writes[0].body[0].key, 'ext_state');
-const saved = JSON.parse(writes[0].body[0].value); assert.deepEqual(Object.keys(saved).sort(), ['linkedin', 'seen_at', 'since', 'version']); assert.equal(saved.linkedin, 'out'); assert.equal(saved.since, '2026-12-29T20:00:00.000Z');
-await post({ linkedin: '<b>', since: 'x', version: '1<x>' }, { 'x-radar-ext': KEY }); const odd = JSON.parse(writes[1].body[0].value); assert.equal(odd.linkedin, 'unknown'); assert.equal(odd.version, '1');
+// ---- the sign of life needs the account's own key and stores nothing else (real handler; postgres is not loaded)
+const src = readFileSync(new URL('../supabase/functions/radar-watch/index.ts', import.meta.url), 'utf8');
+const { writeFileSync, rmSync } = await import('node:fs');
+const copy = new URL('../supabase/functions/radar-watch/.test-index.ts', import.meta.url);
+writeFileSync(copy, src.replace("import postgres from 'npm:postgres@3.4.5';", 'const postgres: any = () => ({ unsafe: async (q: string) => q.includes("vault") ? [{ v: "timer-secret" }] : [] });'));
+const KEY = 'b'.repeat(64), saved = [];
+globalThis.Deno = { env: { get: k => ({ SUPABASE_URL: 'https://x.test', SUPABASE_SERVICE_ROLE_KEY: 'k', SUPABASE_DB_URL: 'x' }[k]) }, serve() {} };
+globalThis.fetch = async (url, o = {}) => String(url).includes('radar_ext_token_ok') ? Response.json(JSON.parse(o.body).t === KEY && JSON.parse(o.body).o === 'AAAAAAAAAA') : Response.json([]);
+try {
+  const { handle } = await import(copy.href);
+  const post = (b, h = {}) => handle(new Request('https://x.test/radar-watch', { method: 'POST', headers: h, body: JSON.stringify(b) }), async (o, v) => { saved.push([o, JSON.parse(v)]); });
+  const beat = { event: 'extState', owner: 'AAAAAAAAAA', linkedin: 'out', since: '2026-12-29T20:00:00Z', version: '1.21.0', cookie: 'nope' };
+  assert.equal((await post(beat)).status, 401, 'no key'); assert.equal((await post(beat, { 'x-radar-ext': 'c'.repeat(64) })).status, 401, 'wrong key');
+  assert.equal((await post({ ...beat, owner: 'BBBBBBBBBB' }, { 'x-radar-ext': KEY })).status, 401, "another account's key"); assert.equal(saved.length, 0);
+  assert.equal((await post(beat, { 'x-radar-ext': KEY })).status, 200);
+  assert.deepEqual(Object.keys(saved[0][1]).sort(), ['linkedin', 'seen_at', 'since', 'version']); assert.equal(saved[0][1].linkedin, 'out'); assert.equal(saved[0][1].since, '2026-12-29T20:00:00.000Z');
+  await post({ ...beat, linkedin: '<b>', since: 'x', version: '1<x>' }, { 'x-radar-ext': KEY }); assert.equal(saved[1][1].linkedin, 'unknown'); assert.equal(saved[1][1].version, '1');
+  assert.equal((await post({})).status, 403); assert.equal((await post({ secret: 'wrong' })).status, 403);
+  assert.deepEqual(await (await post({ secret: 'timer-secret' })).json(), { sent: false, off: true, checked: 0 });
+} finally { rmSync(copy); }
 console.log('radar-watch: ok');
