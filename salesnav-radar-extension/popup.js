@@ -66,7 +66,9 @@ document.getElementById("sync-now").addEventListener("click", function (e) {
     if (chrome.runtime.lastError) { show("Sync failed: " + chrome.runtime.lastError.message, "err"); renderLog(); return; }
     if (!response || !response.ok) { show("Sync error: " + ((response && response.error) || "unknown"), "err"); renderLog(); return; }
     const r = response.result || {};
-    if (r.status && r.status !== "ok" && r.status !== undefined && r.written == null) {
+    if (r.status === "linkedin-signed-out") {
+      show("LinkedIn is signed out in this browser. Sign in to LinkedIn and Radar starts again by itself.", "err");
+    } else if (r.status && r.status !== "ok" && r.status !== undefined && r.written == null) {
       show("Finished: " + r.status, r.status === "not-logged-in" ? "err" : "info");
     } else {
       show("✓ Sync complete", "ok");

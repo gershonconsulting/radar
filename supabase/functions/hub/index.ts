@@ -1,4 +1,5 @@
-// Radar hub — Supabase Edge Function backend (v32).
+// Radar hub — Supabase Edge Function backend (v33).
+// v33 (2026-12-29): extState - the extension's sign of life with LinkedIn signed in or out (1.21.0+, account key required).
 // v32 (2026-12-26): a paused or restricted LinkedIn account does nothing. The extension gets limits_pause_until (obeyed by every
 //               version since 1.17.2) and empty Sales Navigator list queues until the account is reopened in the gate.
 // v31 (2026-12-24): extension 1.20 sends a key made for one account (x-radar-ext, see _shared/ext-token.ts); older versions keep
@@ -24,7 +25,7 @@ const CORS = { 'Access-Control-Allow-Origin':'*','Access-Control-Allow-Methods':
 const NO_OWNER_GET = new Set(['getUsers','getBotdogCampaigns']);
 const APP_ORIGIN_RE = /^https:\/\/(radar\.gershon\.ai|radar\.gershoncrm\.com|[a-z0-9-]+\.gershon-radar\.pages\.dev|gershon-radar\.pages\.dev)$/i;
 const EXT_GET = new Set(['','getSources','getBridges','getConfig','resolvePending','salesnavPending','salesnavBridgesPending']);
-const EXT_POST = new Set(['__ingest','pushLog','clearDiscoverPending','markSalesnavListed','markSalesnavBridgesListed','setBridgeMeta','setBridgeUrn','setBridgeActive','addBridges','pushBridges','setSourceOrg','setTargetUrls','saveRecommendedLeads']);
+const EXT_POST = new Set(['__ingest','pushLog','extState','clearDiscoverPending','markSalesnavListed','markSalesnavBridgesListed','setBridgeMeta','setBridgeUrn','setBridgeActive','addBridges','pushBridges','setSourceOrg','setTargetUrls','saveRecommendedLeads']);
 const EXT_CONFIG_RE = /^(limits?_[a-z_]+|bridge_invites|bridge_invite_note|first_run_at|personas_collect|auto_intensity|daily_lead_target|salesnav_search_template|salesnav_list_url|salesnav_bridges_list_url|merged_into_owner_key)$/;
 const LOCKED={success:false,ok:false,saved:false,error:'sign in at radar.gershon.ai to do this'};
 // Server secret (2026-12-24): lives only in Supabase Vault (radar_server_secret) and is checked in the database.
@@ -210,6 +211,7 @@ Deno.serve(async (req)=>{
       if(!trusted){
         const caller=await extCaller(own,req.headers.get('x-radar-ext'));
         if(caller==='refused')return json(EXT_REFUSED,401);
+        if(caller==='legacy'&&p.action==='extState')return json(EXT_REFUSED,401);
         if(caller==='legacy'&&!(await extValueOk(p.secret)))return json({ok:false,error:'unauthenticated'},401);
       }
       if(await accountRetired(own))return json(RETIRED_ACCOUNT,409);
@@ -407,6 +409,8 @@ Deno.serve(async (req)=>{
       // v28 (2026-11-26): ext 1.19.0 sends the Sales Nav "Recommended Leads" list once a week -> config
       // recommended_leads (JSON, max 250 compact rows) for the app Personas page. Field is reco_leads: a `leads` array would be taken as a prospect ingest.
       if(a==='saveRecommendedLeads'){const clip=(v:unknown,n:number)=>String(v??'').slice(0,n);const leads=(Array.isArray(p.reco_leads)?p.reco_leads:[]).slice(0,250).map((l:any)=>({urn:clip(l.urn,80),name:clip(l.name,120),title:clip(l.title,200),company:clip(l.company,160),company_id:clip(l.company_id,20),industry:clip(l.industry,120),size:clip(l.size,20),geo:clip(l.geo,120),degree:clip(l.degree,4),added:clip(l.added,10)})).filter((l:any)=>l.name);await writeConfig(own,{recommended_leads:JSON.stringify({at:new Date().toISOString(),list_id:clip(p.list_id,30),list_name:clip(p.list_name,80),count:leads.length,leads})});return json({saved:true,ok:true,count:leads.length});}
+      // 1.21.0: sign of life every 30 minutes, with whether LinkedIn is signed in (yes / no only, never the cookie). Read by li-health mode watch.
+      if(a==='extState'){const li=['in','out'].includes(p.linkedin)?p.linkedin:'unknown';const since=Date.parse(p.since||'');await writeConfig(own,{ext_state:JSON.stringify({seen_at:new Date().toISOString(),linkedin:li,since:new Date(Number.isFinite(since)&&since<=Date.now()?since:Date.now()).toISOString(),version:String(p.version||'').replace(/[^0-9.]/g,'').slice(0,12)})});return json({saved:true,ok:true});}
       if(a==='pushLog'){try{await sb('activity_log',{method:'POST',body:JSON.stringify([{owner_key:own,action:'sync_log',detail:{log:(p.log||[]).slice(0,150)}}]),prefer:'return=minimal'});}catch(_){}return json({saved:true,ok:true});}
       if(a==='clearDiscoverPending'){const names=p.names||[];if(names.length){const list=names.map((n:string)=>`"${String(n).replace(/"/g,'')}"`).join(',');await sb(`sources?owner_key=eq.${enc(own)}&name=in.(${enc(list)})`,{method:'PATCH',body:JSON.stringify({discover_pending:false,discovered:true}),prefer:'return=minimal'});}return json({saved:true,ok:true});}
       return json({ok:false,error:'unknown action '+a},400);
