@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.20.1 — not released yet — interrupted runs are retried the same day
+A run cut off half way (Chrome closed, worker killed, computer frozen) counted as the day's run, because the run time is
+stamped at the start: nothing was collected until the next working day and the hub was not told (Olivier's account,
+2026-12-21 to 23). Each run now leaves an "open" marker, removed when it ends. A leftover marker is checked every
+5 minutes and at Chrome startup: the interrupted run's log is sent to the hub (`run:interrupted`, with the last step
+reached) and the run starts again, at most 3 times a day. Office hours, LinkedIn holds, pauses and daily limits still
+apply. sync-core.js. tests/interrupted-run.test.js
+
 ## 1.20.0 — not released yet — one key per account
 The shared value every extension carried is gone. The Radar app hands this account's own key to the extension when it is open and
 signed in; every call to Radar carries it (x-radar-ext) and the server refuses a wrong one. After updating: open radar.gershon.ai
