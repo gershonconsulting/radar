@@ -1,4 +1,4 @@
-// Ext 1.19.4: a run cut off half way is reported and retried the same day. The real sync-core.js runs in a vm;
+// Ext 1.20.1: a run cut off half way is reported and retried the same day. The real sync-core.js runs in a vm;
 // a "worker" is one vm context, and killing it = starting a new context on the same chrome.storage.
 const test = require('node:test');
 const assert = require('node:assert/strict');
@@ -9,7 +9,8 @@ const dir = path.join(__dirname, '..', 'salesnav-radar-extension');
 const clone = v => (v === undefined ? undefined : JSON.parse(JSON.stringify(v)));
 const tick = () => new Promise(r => setTimeout(r, 40));
 
-function browser() { return { stored: {}, alarms: {}, pushed: [], lists: 0 }; }
+// Since 1.20.0 a run needs this account's own key first; a made-up one is enough here.
+function browser() { return { stored: { radar_owner: 'testOwner', radar_ext_token: 'a'.repeat(64) }, alarms: {}, pushed: [], lists: 0 }; }
 function worker(b, opts = {}) {
   const on = {};
   const listen = name => ({ addListener(fn) { on[name] = fn; } });

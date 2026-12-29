@@ -6,9 +6,9 @@
 // =============================================================
 
 // Radar hub is now the Supabase-backed Cloudflare Function (the Google Sheet is retired).
-// The extension posts here with the shared INGEST_SECRET; the function maps that to the owner.
+// 1.20.0: every call carries a key made for THIS account (x-radar-ext), handed over by the Radar app when it is open and
+// signed in. Nothing secret is written in the extension any more.
 const WEBAPP_URL    = 'https://pkzeeqehwmtnqxdpdesl.supabase.co/functions/v1/hub';
-const INGEST_SECRET = 'radar_7Kq3mZ9pX2vL8nT';
 // 1.17.2: hard LinkedIn action limits (pages, profile lookups, list saves, new prospects) - see limits.js.
 try { importScripts('limits.js'); } catch (e) { console.error('[Radar] limits.js failed to load', e); }
 // 1.18.0: connection invites to 2nd-degree bridges (client accounts' Botdog equivalent) - see invites.js.
@@ -204,12 +204,17 @@ const BRIDGE_URL_RESOLVE_PER_RUN = 10;
 // here, then injected into EVERY hub call so this browser's collection writes to THIS user's
 // data — never the shared bucket. Without it the hub falls back to the legacy solo owner.
 let CURRENT_OWNER = '';
-try { chrome.storage.local.get('radar_owner').then(function(r){ CURRENT_OWNER = (r && r.radar_owner) || ''; }); } catch(e) {}
+let CURRENT_TOKEN = '';   // 1.20.0: this account's own key; only valid together with CURRENT_OWNER
+const OWNER_READY = (async function(){ try { const r = await chrome.storage.local.get(['radar_owner', 'radar_ext_token']); if (!CURRENT_OWNER) { CURRENT_OWNER = (r && r.radar_owner) || ''; CURRENT_TOKEN = (r && r.radar_ext_token) || ''; } } catch(e) {} })();
 (function(){
   const _origFetch = self.fetch.bind(self);
-  self.fetch = function(input, init){
+  self.fetch = async function(input, init){
     try {
       const u = (typeof input === 'string') ? input : (input && input.url) || '';
+      if (u && (u.indexOf(WEBAPP_URL) === 0 || u === GATE_URL)) {
+        await OWNER_READY;
+        init = Object.assign({}, init, { headers: Object.assign({}, init && init.headers, { 'x-radar-ext': CURRENT_TOKEN }) });
+      }
       if (u && u.indexOf(WEBAPP_URL) === 0 && CURRENT_OWNER) {
         const method = (init && init.method ? init.method : 'GET').toUpperCase();
         if (method === 'GET') {
@@ -311,7 +316,7 @@ async function deferAutoRun(trigger) {
   }
   return false;
 }
-// ===== Interrupted runs (1.19.4) =====
+// ===== Interrupted runs (1.20.1) =====
 // radar_last_run_at is stamped when a run STARTS, so a run cut off half way (Chrome closed, worker
 // killed, computer frozen) used to count as today's run: nothing more was collected until the next
 // working day and the hub was never told. Every run now leaves an "open" marker in storage and removes
@@ -416,8 +421,12 @@ chrome.alarms.onAlarm.addListener(alarm => { if (alarm.name === 'dailySync') may
 chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
   if (msg.action === 'setOwner') {
     // The web app relays the signed-in user's owner_key here so collection stays per-user.
-    CURRENT_OWNER = String(msg.owner || '');
-    try { chrome.storage.local.set({ radar_owner: CURRENT_OWNER }); } catch (e) {}
+    const nextOwner = String(msg.owner || '');
+    // A key belongs to one account: keep it when the app relays the same account without one, drop it on a change.
+    if (/^[0-9a-f]{64}$/.test(String(msg.token || ''))) CURRENT_TOKEN = String(msg.token);
+    else if (nextOwner !== CURRENT_OWNER) CURRENT_TOKEN = '';
+    CURRENT_OWNER = nextOwner;
+    try { chrome.storage.local.set({ radar_owner: CURRENT_OWNER, radar_ext_token: CURRENT_TOKEN }); } catch (e) {}
     sendResponse({ ok: true });
     return true;
   }
@@ -510,7 +519,7 @@ async function pushLog() {
   try {
     const stored = await chrome.storage.local.get('radarLog');
     const arr = stored.radarLog || [];
-    await fetch(WEBAPP_URL, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify({ secret: INGEST_SECRET, action: 'pushLog', log: arr.slice(0, 150) }) });
+    await fetch(WEBAPP_URL, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify({ action: 'pushLog', log: arr.slice(0, 150) }) });
   } catch (e) {}
 }
 
@@ -518,7 +527,7 @@ async function pushLog() {
 // names once we've discovered them (or all pending if no names passed).
 async function clearDiscoverPending(names) {
   try {
-    await fetch(WEBAPP_URL, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify({ secret: INGEST_SECRET, action: 'clearDiscoverPending', names: names || [] }) });
+    await fetch(WEBAPP_URL, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify({ action: 'clearDiscoverPending', names: names || [] }) });
   } catch (e) {}
 }
 
@@ -529,9 +538,10 @@ async function sleepKeepAlive(ms) {
   const end = Date.now() + ms;
   while (Date.now() < end) { await sleep(Math.min(20000, end - Date.now())); try { await chrome.storage.local.get(GATE_RESUME_KEY); } catch (e) {} }
 }
-async function gateAsk(gateAction, units) {
+async function gateAsk(gateAction, units, dryRun) {
   try {
-    const body = { secret: INGEST_SECRET, gate_action: gateAction, units: units || 1, ext_version: EXT_VERSION };
+    const body = { gate_action: gateAction, units: units || 1, ext_version: EXT_VERSION };
+    if (dryRun) body.dry_run = true;
     if (CURRENT_OWNER) body.owner = CURRENT_OWNER;
     const r = await fetch(GATE_URL, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
     const d = await r.json();
@@ -539,6 +549,15 @@ async function gateAsk(gateAction, units) {
   } catch (e) {
     return { allow: false, reason: 'gate_unreachable', retry_after_seconds: 900 };
   }
+}
+// 1.20.0: is this account paused or restricted? Asked before the work that has no per-action gate check (Sales Navigator
+// list filing, Recommended Leads). A dry run: nothing is counted. No answer = stop, like every other gate check.
+async function accountPaused(context) {
+  const d = await gateAsk('profile_view', 1, true);
+  const stop = d.account_status === 'paused' || d.account_status === 'restricted' ||
+    ['account_paused', 'account_restricted', 'gate_unreachable', 'gate_bad_response', 'unauthenticated'].includes(d.reason);
+  if (stop) await log('warn', 'gate:account-paused', { context: context, reason: d.reason || d.account_status });
+  return stop;
 }
 // Returns true when the action may go ahead. Short pacing holds are waited out in place;
 // any other refusal marks the run as held (GATE_HELD) and returns false - the caller stops.
@@ -573,6 +592,9 @@ async function scheduleGateResume() {
 async function runSync(opts) {
   opts = opts || {};
   if (SYNC_RUNNING) { await log('warn', 'run:already-running'); return { status: 'already-running' }; }
+  // 1.20.0: no account key yet (just installed or updated) - nothing could be saved, so do not touch LinkedIn.
+  await OWNER_READY;
+  if (!CURRENT_OWNER || !CURRENT_TOKEN) { await log('warn', 'account:not-linked', { fix: 'Open radar.gershon.ai in this Chrome while signed in, then sync again.' }); return { status: 'open-radar-app-first' }; }
   // 1.17.2: limits first. A Radar pause or a LinkedIn warning hold stops EVERY run, manual
   // "Sync now" included - protecting the account beats one more batch of prospects.
   try { await loadLimits(); } catch (e) { LIM = effectiveLimits({}, Date.now(), null); }
@@ -1200,7 +1222,7 @@ function salesNavAddChunkInPage(listId, urns) {
 async function markSalesNavListed(ids, kind) {
   if (!ids || !ids.length) return 0;
   const K = SALESNAV_KINDS[kind] || SALESNAV_KINDS.prospects;
-  const body = { secret: INGEST_SECRET, action: K.markAction };
+  const body = { action: K.markAction };
   body[K.idsKey] = ids;
   if (CURRENT_OWNER) body.owner = CURRENT_OWNER;
   const resp = await fetch(WEBAPP_URL, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
@@ -1252,6 +1274,8 @@ async function fileIntoSalesNavList(kind) {
     await log('info', TAG + ':nothing-pending');
     return { ok: true, added: 0 };
   }
+
+  if (await accountPaused(TAG)) return { ok: true, added: 0, reason: 'account_paused' };
 
   await log('info', TAG + ':start', { listId, thisRun: ids.length, pendingTotal: total });
 
@@ -1535,7 +1559,7 @@ async function enricherResolve(firstName, lastName, company, title) {
 // an upsert that rewrites `active` from its payload, so reusing it here would silently switch
 // bridges off as a side effect of saving a URL.
 async function saveBridgeUrl(urn, url) {
-  const body = { secret: INGEST_SECRET, action: 'setBridgeMeta', urn: urn, linkedin_url: url };
+  const body = { action: 'setBridgeMeta', urn: urn, linkedin_url: url };
   if (CURRENT_OWNER) body.owner = CURRENT_OWNER;
   const resp = await fetch(WEBAPP_URL, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
   const out = await resp.json().catch(() => null);
@@ -1585,7 +1609,7 @@ async function pushBridgesToBotdog() {
   // The hub already implements the push server-side, where the key actually is. Delegate.
   if (!key) {
     try {
-      const body = { secret: INGEST_SECRET, action: 'pushBridges', cap: MAX_BRIDGE_PUSH_PER_RUN };
+      const body = { action: 'pushBridges', cap: MAX_BRIDGE_PUSH_PER_RUN };
       if (CURRENT_OWNER) body.owner = CURRENT_OWNER;
       const resp = await fetch(WEBAPP_URL, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
       const out = await resp.json().catch(() => null);
@@ -1643,6 +1667,7 @@ async function runRecommendedLeads(force) {
   let last = null; try { last = (await chrome.storage.local.get(RECO_LAST_KEY))[RECO_LAST_KEY] || null; } catch (e) {}
   if (!force && !recoDue(last, Date.now())) return { skipped: 'not-due' };
   if (!CURRENT_OWNER) return { skipped: 'no-owner' };
+  if (await accountPaused('recommended leads')) return { skipped: 'paused' };
   if ((await limitLeft('pages')).left < 1 || (await limitLeft('lookups')).left < 2) { await log('info', 'reco:limits-later'); return { skipped: 'limits' }; }
   const tab = await openScrapeTab('https://www.linkedin.com/sales/homepage');
   if (!tab) return { skipped: 'no-tab' };
@@ -1658,7 +1683,7 @@ async function runRecommendedLeads(force) {
   if (payload.stop) { await onLinkedInWarning('recommended leads read', payload.status); return { stopped: payload.status }; }
   if (payload.error) { await log('warn', 'reco:page-error', { error: payload.error }); return { error: payload.error }; }
   const leads = (payload.leads || []).map(el => compactRecoLead(el, payload.companies || {})).filter(l => l.name);
-  const body = { secret: INGEST_SECRET, action: 'saveRecommendedLeads', owner: CURRENT_OWNER,
+  const body = { action: 'saveRecommendedLeads', owner: CURRENT_OWNER,
     list_id: (payload.list && payload.list.id) || '', list_name: (payload.list && payload.list.name) || '', reco_leads: leads };
   const resp = await fetch(WEBAPP_URL, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
   let out = null; try { out = await resp.json(); } catch (e) {}
@@ -1694,7 +1719,7 @@ async function checkInviteAcceptance(ledger, allBridges) {
       e.checkedAt = new Date().toISOString();
       if (Number(row.degree) === 1) {
         e.status = 'accepted'; e.acceptedAt = e.checkedAt; accepted++;
-        const body = { secret: INGEST_SECRET, action: 'setBridgeMeta', urn: row.urn, connection: '1st' };
+        const body = { action: 'setBridgeMeta', urn: row.urn, connection: '1st' };
         if (CURRENT_OWNER) body.owner = CURRENT_OWNER;
         try { await fetch(WEBAPP_URL, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) }); } catch (err) {}
         await log('info', 'invite:accepted', { bridge: e.name || row.urn, source: e.source || '' });
@@ -1781,7 +1806,7 @@ async function addBridges(source, bridges) {
   const resp = await fetch(WEBAPP_URL, {
     method: 'POST',
     headers: { 'Content-Type': 'text/plain;charset=utf-8' },
-    body: JSON.stringify({ secret: INGEST_SECRET, action: 'addBridges', source, bridges }),
+    body: JSON.stringify({ action: 'addBridges', source, bridges }),
   });
   try { return await resp.json(); } catch (e) { return { success: false, error: String(e) }; }
 }
@@ -1799,7 +1824,7 @@ async function activateBridges(bridges) {
       await fetch(WEBAPP_URL, {
         method: 'POST',
         headers: { 'Content-Type': 'text/plain;charset=utf-8' },
-        body: JSON.stringify({ secret: INGEST_SECRET, action: 'setBridgeActive', urn, active: true }),
+        body: JSON.stringify({ action: 'setBridgeActive', urn, active: true }),
       });
     } catch (e) { /* best-effort; a missed activation is retried on the next discovery */ }
   }
@@ -1924,7 +1949,7 @@ async function resolveManualBridges(cap) {
         await log('warn', 'manual-bridge:unresolved', { slug: row.slug, step: row.step, status: row.status });
         continue;
       }
-      const body = { secret: INGEST_SECRET, action: 'setBridgeUrn', old_urn: row.old_urn, urn: row.urn,
+      const body = { action: 'setBridgeUrn', old_urn: row.old_urn, urn: row.urn,
                      name: row.name || '', title: row.title || '', connection: degreeLabel(row.degree) };
       if (CURRENT_OWNER) body.owner = CURRENT_OWNER;
       try {
@@ -1996,7 +2021,7 @@ async function backfillBridgeTitles(cap) {
     for (const row of rows) {
       if (row.stop) { await log('warn', 'bridge-title:refused', { status: row.status }); await onLinkedInWarning('bridge title', row.status); break; }
       if (!row.title || CTA_RE.test(row.title)) continue;
-      const body = { secret: INGEST_SECRET, action: 'setBridgeMeta', urn: row.urn, title: row.title };
+      const body = { action: 'setBridgeMeta', urn: row.urn, title: row.title };
       if (CURRENT_OWNER) body.owner = CURRENT_OWNER;
       try {
         const resp = await fetch(WEBAPP_URL, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
@@ -2131,7 +2156,7 @@ async function saveSourceOrgId(name, orgId) {
   try {
     await fetch(WEBAPP_URL, {
       method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' },
-      body: JSON.stringify({ secret: INGEST_SECRET, action: 'setSourceOrg', name: name, org_id: orgId })
+      body: JSON.stringify({ action: 'setSourceOrg', name: name, org_id: orgId })
     });
     return true;
   } catch (e) { return false; }
@@ -3184,7 +3209,7 @@ async function backfillTargetUrls(cap) {
   }
   if (urls.length) {
     try {
-      const body = { secret: INGEST_SECRET, action: 'setTargetUrls', urls: urls };
+      const body = { action: 'setTargetUrls', urls: urls };
       if (CURRENT_OWNER) body.owner = CURRENT_OWNER;
       const r = await fetch(WEBAPP_URL, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
       if (!r.ok) throw new Error('hub ' + r.status);
@@ -3207,7 +3232,7 @@ async function resolveUrn(urn) {
 }
 
 async function postToHub(leads) {
-  const resp = await fetch(WEBAPP_URL, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ secret: INGEST_SECRET, leads }) });
+  const resp = await fetch(WEBAPP_URL, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ leads }) });
   let body = null;
   try { body = await resp.json(); } catch (e) { body = null; }
   // Treat an HTTP error OR an {ok:false} body as a real failure so the caller buffers + retries

@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { execFileSync } from 'node:child_process';
 let handler;
 let retired = true;
 let unavailable = false;
@@ -8,6 +9,7 @@ globalThis.Deno = {
   serve: fn => { handler = fn; }
 };
 globalThis.fetch = async (url, options = {}) => {
+  if (String(url).includes('ext_token_required')) return Response.json([]); // extension switch, tested in ext-token.test.mjs
   calls.push({ url: String(url), method: options.method || 'GET' });
   if (String(url).includes('key=eq.merged_into_owner_key')) {
     if (unavailable) throw new Error('database unavailable');
@@ -22,7 +24,7 @@ assert.match(await retiredRead.text(), /account_retired/);
 assert.equal(calls.length, 1, 'no client data read for a retired account');
 const { readFileSync } = await import('node:fs');
 const source = readFileSync(new URL('../supabase/functions/hub/index.ts', import.meta.url), 'utf8');
-const testSecret = readFileSync(new URL('../salesnav-radar-extension/sync-core.js', import.meta.url), 'utf8').match(/const INGEST_SECRET = '([^']+)'/)[1];
+const testSecret = execFileSync('unzip', ['-p', new URL('../app/radar-extension-v1.19.3.zip', import.meta.url).pathname, '*sync-core.js'], { encoding: 'utf8', maxBuffer: 1e7 }).match(/const INGEST_SECRET = '([^']+)'/)[1]; // still installed on desktops
 const retiredWrite = await handler(new Request('https://fn.test/hub', { method: 'POST', body: JSON.stringify({ owner: 'legacy-account', secret: testSecret, action: 'setBridgeActive', urn: 'bridge', active: true }) }));
 assert.equal(retiredWrite.status, 409);
 assert(!calls.some(c => c.method !== 'GET'), 'retired collector cannot mutate the database');

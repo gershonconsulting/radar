@@ -1,12 +1,18 @@
 # Changelog
 
-## 1.19.4 — not released yet — interrupted runs are retried the same day
+## 1.20.1 — not released yet — interrupted runs are retried the same day
 A run cut off half way (Chrome closed, worker killed, computer frozen) counted as the day's run, because the run time is
 stamped at the start: nothing was collected until the next working day and the hub was not told (Olivier's account,
 2026-12-21 to 23). Each run now leaves an "open" marker, removed when it ends. A leftover marker is checked every
 5 minutes and at Chrome startup: the interrupted run's log is sent to the hub (`run:interrupted`, with the last step
 reached) and the run starts again, at most 3 times a day. Office hours, LinkedIn holds, pauses and daily limits still
 apply. sync-core.js. tests/interrupted-run.test.js
+
+## 1.20.0 — not released yet — one key per account
+The shared value every extension carried is gone. The Radar app hands this account's own key to the extension when it is open and
+signed in; every call to Radar carries it (x-radar-ext) and the server refuses a wrong one. After updating: open radar.gershon.ai
+once in that Chrome. Older versions keep working until their account is switched to key-only. tests/ext-token.test.mjs
+A paused or restricted account no longer files leads into Sales Navigator lists or reads Recommended Leads. tests/account-pause.test.mjs
 
 ## 1.19.3 — 2026-12-15 — new-account half limits follow the account
 The 14-day half-speed period for new accounts now uses the account's first extension run (config first_run_at, from the database) when it is earlier than this Chrome's own install date, so reinstalling the unpacked extension no longer restarts it. limits.js. tests/limits.test.js (#89)
