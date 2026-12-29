@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.21.0 — not released yet — tells our team when something is wrong
+New permission `cookies`: Radar sees whether LinkedIn is signed in in this browser (is the sign-in cookie there, yes or no; its value is never
+stored, logged or sent, and nothing is asked of LinkedIn). Every 30 minutes, and at once on a sign-in or sign-out, the server gets
+{ linkedin, since, version }; the new function radar-watch emails the Gershon team. While signed out a run waits without using up the day and starts
+10 to 30 minutes after the sign-in. Reloading the extension no longer loses a restart that was waiting. The popup's disclosure says so.
+session-watch.js. tests/session-watch.test.js
+
 ## 1.20.1 — not released yet — interrupted runs are retried the same day
 A run cut off half way (Chrome closed, worker killed, computer frozen) counted as the day's run, because the run time is
 stamped at the start: nothing was collected until the next working day and the hub was not told (Olivier's account,

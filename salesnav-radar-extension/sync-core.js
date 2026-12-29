@@ -15,6 +15,8 @@ try { importScripts('limits.js'); } catch (e) { console.error('[Radar] limits.js
 try { importScripts('invites.js'); } catch (e) { console.error('[Radar] invites.js failed to load', e); }
 // 1.19.0: weekly read of the Sales Nav "Recommended Leads" list -> app Personas - see recommended.js.
 try { importScripts('recommended.js'); } catch (e) { console.error('[Radar] recommended.js failed to load', e); }
+// 1.21.0: LinkedIn signed in or out + sign of life every 30 minutes -> alert to our team - see session-watch.js.
+try { importScripts('session-watch.js'); } catch (e) { console.error('[Radar] session-watch.js failed to load', e); }
 // ===== LinkedIn gate (1.13.0) =====
 // Radar asks the shared LinkedIn gate BEFORE every Sales Navigator search page, every bridge
 // discovery search and every lead-page open, and STOPS when the gate says no. Up to 1.12.0 Radar
@@ -22,6 +24,7 @@ try { importScripts('recommended.js'); } catch (e) { console.error('[Radar] reco
 // 1 unit = 1 search results page (25 cards) or 1 lead page - not 1 row.
 // Fails CLOSED: if the gate cannot be reached, Radar holds and retries later.
 const GATE_URL = 'https://pkzeeqehwmtnqxdpdesl.supabase.co/functions/v1/radar-gate';
+const WATCH_URL = 'https://pkzeeqehwmtnqxdpdesl.supabase.co/functions/v1/radar-watch';   // 1.21.0 sign of life, session-watch.js
 const GATE_MAX_PACING_WAIT_S = 420;   // wait in place for short pacing holds, stop for anything longer
 const GATE_RESUME_KEY = 'radar_gate_resume';
 let GATE_HELD = null;                 // set when this run was stopped by the gate
@@ -211,7 +214,7 @@ const OWNER_READY = (async function(){ try { const r = await chrome.storage.loca
   self.fetch = async function(input, init){
     try {
       const u = (typeof input === 'string') ? input : (input && input.url) || '';
-      if (u && (u.indexOf(WEBAPP_URL) === 0 || u === GATE_URL)) {
+      if (u && (u.indexOf(WEBAPP_URL) === 0 || u === GATE_URL || u === WATCH_URL)) {
         await OWNER_READY;
         init = Object.assign({}, init, { headers: Object.assign({}, init && init.headers, { 'x-radar-ext': CURRENT_TOKEN }) });
       }
@@ -410,12 +413,12 @@ async function maybeAutoRun(trigger) {
 chrome.runtime.onInstalled.addListener(async (details) => {
   // 1.17.2: a FRESH install runs at half limits for 14 days. An update keeps full limits.
   if (details && details.reason === 'install') { try { await chrome.storage.local.set({ [FIRST_RUN_KEY]: new Date().toISOString() }); } catch (e) {} }
-  await applySchedule(await getSchedule()); await log('info', 'Extension installed, schedule set', { reason: details && details.reason });
+  await applySchedule(await getSchedule()); ensureBeat(); await rearmResume(); await log('info', 'Extension installed, schedule set', { reason: details && details.reason });
 });
 // PRIMARY trigger: the first time Chrome opens each day (gated to once/day by maybeAutoRun).
-chrome.runtime.onStartup.addListener(async () => { await applySchedule(await getSchedule()); await maybeAutoRun('startup'); });
+chrome.runtime.onStartup.addListener(async () => { ensureBeat(); checkLinkedInSession(); await applySchedule(await getSchedule()); await maybeAutoRun('startup'); });
 // BACKUP: if Chrome stays open for many hours, the daily alarm still fires it (also gated).
-chrome.alarms.onAlarm.addListener(alarm => { if (alarm.name === 'dailySync') maybeAutoRun('alarm'); if (alarm.name === 'gateResume') maybeAutoRun('gateResume'); if (alarm.name === RUN_WATCH_ALARM) watchRun(); });
+chrome.alarms.onAlarm.addListener(alarm => { if (alarm.name === 'dailySync') maybeAutoRun('alarm'); if (alarm.name === 'gateResume') maybeAutoRun('gateResume'); if (alarm.name === RUN_WATCH_ALARM) watchRun(); if (alarm.name === BEAT_ALARM) checkLinkedInSession(); });
 
 // --- Messages ---
 chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
@@ -595,6 +598,8 @@ async function runSync(opts) {
   // 1.20.0: no account key yet (just installed or updated) - nothing could be saved, so do not touch LinkedIn.
   await OWNER_READY;
   if (!CURRENT_OWNER || !CURRENT_TOKEN) { await log('warn', 'account:not-linked', { fix: 'Open radar.gershon.ai in this Chrome while signed in, then sync again.' }); return { status: 'open-radar-app-first' }; }
+  // 1.21.0: LinkedIn is signed out here - wait for the sign-in instead of spending the day on a run that cannot read.
+  if (await waitForSignIn()) return { status: 'linkedin-signed-out' };
   // 1.17.2: limits first. A Radar pause or a LinkedIn warning hold stops EVERY run, manual
   // "Sync now" included - protecting the account beats one more batch of prospects.
   try { await loadLimits(); } catch (e) { LIM = effectiveLimits({}, Date.now(), null); }
