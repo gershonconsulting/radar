@@ -1,0 +1,310 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="robots" content="noindex">
+<title>Radar by Gershon.AI — Plans and payments</title>
+<!-- 2026-12-29, app v1.35.0. Who is free and who is paid on Radar and Campaign, by company.
+     Data and rights: /api/admin-billing. This page never emails anyone: the payment link is copied by hand. -->
+<style>
+  :root{
+    --brand:#FE1B04; --brand-ink:#d11200; --brand-soft:#fff5f5;
+    --ink:#0f172a; --muted:#64748b; --line:#e2e8f0; --bg:#f8fafc; --card:#ffffff;
+  }
+  *{ box-sizing:border-box; margin:0; padding:0; }
+  html,body{ height:100%; }
+  body{ font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif; background:var(--bg); color:var(--ink); line-height:1.5; }
+
+  /* ---------- Top brand bar ---------- */
+  .topbar{ background:#fff; border-bottom:1px solid var(--line); }
+  .topbar-inner{ max-width:1180px; margin:0 auto; display:flex; align-items:center; gap:12px; padding:14px 24px; }
+  .topbar .logo{ display:flex; color:var(--brand); }
+  .topbar .logo svg{ width:24px; height:24px; }
+  .topbar h1{ font-size:1.3rem; font-weight:800; color:var(--brand); letter-spacing:-0.01em; }
+  .topbar .by{ font-size:0.68rem; font-weight:700; letter-spacing:0.13em; text-transform:uppercase; color:var(--muted); margin-left:2px; align-self:center; }
+  .admin-chip{ display:inline-flex; align-items:center; gap:5px; background:var(--brand-soft); color:var(--brand-ink); font-size:0.72rem; font-weight:700; padding:4px 11px; border-radius:12px; letter-spacing:0.04em; text-transform:uppercase; }
+  .topbar .spacer{ flex:1; }
+  .topbar .who{ font-size:0.82rem; color:var(--muted); }
+  .topbar a.back{ font-size:0.82rem; color:var(--brand-ink); text-decoration:none; font-weight:600; }
+  .topbar a.back:hover{ text-decoration:underline; }
+
+  /* ---------- Layout ---------- */
+  .wrap{ max-width:1180px; margin:0 auto; padding:26px 24px 60px; }
+  .page-head{ margin-bottom:20px; }
+  .page-head h2{ font-size:1.5rem; font-weight:700; color:var(--ink); }
+  .page-head p{ color:var(--muted); font-size:0.9rem; margin-top:3px; }
+
+  /* ---------- Gate cards (sign-in / access) ---------- */
+  .gate{ min-height:70vh; display:flex; align-items:center; justify-content:center; padding:24px; }
+  .gate-card{ background:#fff; border:1px solid var(--line); border-radius:16px; padding:44px 40px; max-width:420px; width:100%; text-align:center; box-shadow:0 12px 40px rgba(15,23,42,0.10); }
+  .gate-card .logo{ display:flex; justify-content:center; color:var(--brand); margin-bottom:12px; }
+  .gate-card .logo svg{ width:38px; height:38px; }
+  .gate-card h3{ font-size:1.25rem; font-weight:800; color:var(--ink); margin-bottom:8px; }
+  .gate-card p{ color:var(--muted); font-size:0.9rem; margin-bottom:24px; }
+  .gate-card .btn{ display:inline-block; background:var(--brand); color:#fff; font-weight:700; font-size:0.92rem; padding:11px 24px; border-radius:10px; text-decoration:none; transition:background .15s; }
+  .gate-card .btn:hover{ background:var(--brand-ink); }
+
+  /* ---------- Notes ---------- */
+  .note-amber{ background:#fffbeb; border:1px solid #fde68a; color:#92400e; border-radius:10px; padding:12px 16px; font-size:0.88rem; margin-bottom:18px; }
+  .loading{ color:var(--muted); font-size:0.9rem; padding:40px; text-align:center; }
+
+  /* ---------- Stat cards ---------- */
+  .stats{ display:grid; grid-template-columns:repeat(auto-fit,minmax(180px,1fr)); gap:16px; margin-bottom:26px; }
+  .stat{ background:var(--card); border:1px solid var(--line); border-radius:12px; padding:18px; box-shadow:0 1px 2px rgba(15,23,42,0.04); }
+  .stat .num{ font-size:2rem; font-weight:700; color:var(--brand-ink); line-height:1.1; }
+  .stat .label{ color:var(--muted); font-size:0.82rem; margin-top:6px; }
+
+  /* ---------- Invite form ---------- */
+  .invite{ background:var(--card); border:1px solid var(--line); border-radius:12px; padding:18px 20px; box-shadow:0 1px 2px rgba(15,23,42,0.04); margin-bottom:26px; }
+  .invite h3{ font-size:0.98rem; font-weight:700; color:#334155; margin-bottom:4px; }
+  .invite .hint{ color:var(--muted); font-size:0.82rem; margin-bottom:14px; }
+  .invite-row{ display:flex; gap:10px; flex-wrap:wrap; align-items:flex-end; }
+  .invite .fld{ flex:1; min-width:180px; }
+  .invite label{ display:block; font-size:0.72rem; font-weight:700; color:#475569; margin-bottom:5px; text-transform:uppercase; letter-spacing:0.04em; }
+  .invite input{ width:100%; padding:9px 11px; border:1px solid #d1d5db; border-radius:8px; font-size:0.9rem; font-family:inherit; }
+  .invite input:focus{ outline:none; box-shadow:0 0 0 2px #f3c4c4; border-color:var(--brand); }
+  .btn-primary{ background:var(--brand); color:#fff; border:none; padding:10px 20px; border-radius:8px; font-size:0.9rem; font-weight:700; cursor:pointer; font-family:inherit; transition:background .15s; }
+  .btn-primary:hover{ background:var(--brand-ink); }
+  .btn-primary:disabled{ opacity:0.6; cursor:default; }
+  .invite-status{ margin-top:10px; font-size:0.84rem; min-height:1em; }
+  .invite-status.ok{ color:#166534; } .invite-status.err{ color:#dc2626; }
+
+  /* ---------- Table ---------- */
+  .table-wrap{ background:var(--card); border:1px solid var(--line); border-radius:12px; overflow:hidden; box-shadow:0 1px 2px rgba(15,23,42,0.04); }
+  table{ width:100%; border-collapse:collapse; }
+  th{ background:#f1f5f9; padding:11px 14px; text-align:left; font-size:0.72rem; color:var(--muted); text-transform:uppercase; letter-spacing:0.05em; white-space:nowrap; }
+  td{ padding:12px 14px; border-top:1px solid #f1f5f9; font-size:0.86rem; vertical-align:middle; }
+  tr:hover td{ background:#f8fafc; }
+  .u-name{ font-weight:700; color:var(--ink); }
+  .u-email{ color:var(--muted); font-size:0.8rem; margin-top:1px; }
+
+  /* ---------- Badges ---------- */
+  .badge{ display:inline-block; padding:3px 10px; border-radius:12px; font-size:0.72rem; font-weight:700; text-transform:capitalize; white-space:nowrap; }
+  .badge.active{ background:#dcfce7; color:#166534; }
+  .badge.invited{ background:#fef3c7; color:#92400e; }
+  .badge.pending{ background:#fef3c7; color:#92400e; }
+  .badge.suspended{ background:#e2e8f0; color:#475569; }
+  .badge.unknown{ background:#f1f5f9; color:#94a3b8; }
+  .role-pill{ display:inline-block; padding:2px 9px; border-radius:10px; font-size:0.72rem; font-weight:600; background:#fff5f5; color:var(--brand-ink); text-transform:capitalize; }
+  .role-pill.admin{ background:var(--brand); color:#fff; }
+
+  
+  /* ---------- Plans ---------- */
+  .tools{ display:flex; gap:14px; flex-wrap:wrap; align-items:center; margin-bottom:18px; }
+  .tools input[type=search], dialog input{ padding:9px 11px; border:1px solid #d1d5db; border-radius:8px; font-size:.9rem; font-family:inherit; }
+  .tools input[type=search]{ flex:1; min-width:200px; max-width:360px; }
+  .tools label{ font-size:.86rem; color:#475569; display:flex; gap:6px; align-items:center; }
+  .co{ margin-bottom:20px; }
+  .co h3{ font-size:1rem; margin:0 0 8px; }
+  .co h3 small{ color:var(--muted); font-weight:500; margin-left:6px; }
+  .badge{ text-transform:none; }
+  .badge.free{ background:#f1f5f9; color:#475569; } .badge.paid{ background:#dcfce7; color:#166534; }
+  .badge.waiting,.badge.ending{ background:#fef3c7; color:#92400e; } .badge.problem{ background:#fee2e2; color:#b91c1c; }
+  .plat{ font-weight:600; font-size:.82rem; color:#334155; }
+  .sub{ color:var(--muted); font-size:.78rem; margin-top:3px; }
+  .actions{ display:flex; gap:6px; flex-wrap:wrap; }
+  .act{ border:1px solid var(--line); background:#fff; color:#334155; font-size:.78rem; font-weight:600; padding:6px 12px; border-radius:7px; cursor:pointer; font-family:inherit; white-space:nowrap; }
+  .act:hover{ background:#f8fafc; border-color:#cbd5e1; } .act:disabled{ opacity:.45; cursor:default; }
+  .act.go{ background:var(--brand); border-color:var(--brand); color:#fff; } .act.go:hover{ background:var(--brand-ink); } .act.go:disabled{ background:var(--brand); }
+  .table-wrap{ overflow-x:auto; }
+  .bad{ color:#b91c1c; }
+  dialog{ border:0; border-radius:14px; padding:26px; max-width:440px; width:calc(100% - 32px); margin:auto; box-shadow:0 20px 60px rgba(15,23,42,.25); }
+  dialog::backdrop{ background:rgba(15,23,42,.4); }
+  dialog h3{ font-size:1.1rem; margin-bottom:8px; } dialog p{ color:#475569; font-size:.9rem; margin-bottom:12px; }
+  dialog label{ display:block; font-size:.8rem; font-weight:600; color:#475569; margin-bottom:12px; } dialog input{ width:100%; margin-top:5px; }
+  dialog .foot{ display:flex; gap:8px; justify-content:flex-end; margin-top:16px; }
+  dialog .err{ color:#b91c1c; font-size:.86rem; min-height:1.2em; margin:0; }
+  @media (max-width:760px){ .wrap{ padding:18px 14px 48px; } }
+</style>
+</head>
+<body>
+
+<!-- ===== Top brand bar ===== -->
+<header class="topbar">
+  <div class="topbar-inner">
+    <span class="logo"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><polyline points="22 12 18 12 15 21 9 3 6 12 2 12"/></svg></span>
+    <h1>Radar</h1>
+    <span class="by">by Gershon.AI</span>
+    <span class="admin-chip">Admin</span>
+    <span class="spacer"></span>
+    <span class="who" id="whoami"></span>
+    <a class="back" href="/admin">&larr; All campaigns</a> <a class="back" href="/admin-users">Users &amp; access</a> <a class="back" href="/app">App</a>
+  </div>
+</header>
+
+<!-- ===== Gate (sign-in / access denied) ===== -->
+<div id="gate" class="gate" style="display:none">
+  <div class="gate-card">
+    <div class="logo"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><polyline points="22 12 18 12 15 21 9 3 6 12 2 12"/></svg></div>
+    <h3 id="gateTitle">Sign in required</h3>
+    <p id="gateMsg">Please sign in to continue.</p>
+    <a class="btn" href="/">Go to Radar</a>
+  </div>
+</div>
+
+<!-- ===== Loading placeholder ===== -->
+<div id="boot" class="loading">Checking access…</div>
+
+<!-- ===== Panel ===== -->
+<main id="panel" class="wrap" style="display:none">
+  <div class="page-head">
+    <h2>Plans and payments</h2>
+    <p>Everyone is free until you switch them. A paid user is $200 a month on Radar and $200 a month on Campaign.</p>
+  </div>
+  <div id="notes"></div>
+  <div class="stats" id="stats"></div>
+  <div class="tools">
+    <input type="search" id="search" placeholder="Find a person or company" aria-label="Find a person or company">
+    <label><input type="checkbox" id="showOff"> Show suspended accounts</label>
+  </div>
+  <div id="list"></div>
+</main>
+<dialog id="dlg"></dialog>
+
+<script>
+'use strict';
+let DATA = null;
+const $ = id => document.getElementById(id);
+// Builds elements with text only, so a name can never become code.
+function el(tag, props, ...kids){
+  const n = document.createElement(tag);
+  for (const [k, v] of Object.entries(props || {})) { if (k === 'class') n.className = v; else if (k.startsWith('on')) n[k] = v; else if (v === true) n.setAttribute(k, ''); else if (v !== false && v != null) n.setAttribute(k, v); }
+  for (const c of kids.flat()) if (c != null && c !== false) n.append(c);
+  return n;
+}
+const money = n => '$' + Number(n).toLocaleString('en-US');
+const day = v => { const d = new Date(v); return v && !isNaN(d) ? d.toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' }) : ''; };
+const LABEL = { free: 'Free', waiting: 'Waiting for payment', paid: 'Paid', ending: 'Paid, ending', problem: 'Payment problem' };
+const PLATFORM = { radar: 'Radar', campaign: 'Campaign' };
+
+async function api(body){
+  try {
+    const r = await fetch('/api/admin-billing', body ? { method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) } : { credentials: 'same-origin' });
+    const j = await r.json().catch(() => null);
+    return j && j.ok ? { ok: true, ...j } : { ok: false, status: r.status, error: (j && j.error) || 'This could not be completed.' };
+  } catch (e) { return { ok: false, status: 0, error: 'No connection. Nothing was changed as far as this page knows: reload to check.' }; }
+}
+function gate(title, msg){
+  $('boot').style.display = 'none'; $('panel').style.display = 'none';
+  $('gateTitle').textContent = title; $('gateMsg').textContent = msg; $('gate').style.display = 'flex';
+}
+async function load(){
+  const d = await api();
+  if (!d.ok) {
+    if (d.status === 401) return gate('Sign in required', 'Sign in to Radar first.');
+    if (d.status === 403) return gate('Admins only', "You don't have access to this page.");
+    return gate('Not available right now', d.error);
+  }
+  DATA = d; $('boot').style.display = 'none'; $('panel').style.display = 'block'; render();
+}
+
+function render(){
+  const all = DATA.people.concat(DATA.gone || []);
+  const count = s => all.filter(x => s.includes(x.state)).length;
+  const paying = count(['paid', 'ending', 'problem']);
+  $('stats').replaceChildren(...[[paying, 'Paid users'], [count(['waiting']), 'Waiting for payment'], [count(['free']), 'Free users'], [money(count(['paid']) * DATA.amount), 'Renewing each month']]
+    .map(([n, l]) => el('div', { class: 'stat' }, el('div', { class: 'num' }, String(n)), el('div', { class: 'label' }, l))));
+  const notes = [];
+  if (DATA.mode === 'off') notes.push(el('div', { class: 'note-amber' }, DATA.why + ' Everyone stays free, and nobody can be switched to paid yet.'));
+  if (DATA.mode === 'test') notes.push(el('div', { class: 'note-amber' }, 'Test mode: only test cards work and no real money moves. Everyone goes back to free when live payments start.'));
+  if (DATA.mode === 'live' && !DATA.prices_ready) notes.push(el('div', { class: 'note-amber' }, 'The live prices do not exist in Stripe yet. ', el('button', { class: 'act', type: 'button', onclick: makePrices }, 'Create the two $200 prices')));
+  $('notes').replaceChildren(...notes);
+
+  const q = $('search').value.trim().toLowerCase(), off = $('showOff').checked;
+  const groups = new Map();
+  for (const x of all) {
+    if (x.status === 'suspended' && !off && x.state === 'free') continue;
+    if (q && ![x.name, x.email, x.company, x.payer_email].some(v => String(v || '').toLowerCase().includes(q))) continue;
+    const c = x.company || '';
+    if (!groups.has(c)) groups.set(c, []);
+    groups.get(c).push(x);
+  }
+  const names = [...groups.keys()].sort((a, b) => (!a) - (!b) || a.localeCompare(b));
+  $('list').replaceChildren(...(names.length ? names.map(c => company(c, groups.get(c))) : [el('div', { class: 'empty' }, 'Nobody matches.')]));
+}
+function company(name, people){
+  const n = people.filter(x => x.state === 'paid').length;
+  return el('section', { class: 'co' },
+    el('h3', {}, name || 'No company yet', el('small', {}, n ? money(n * DATA.amount) + ' a month' : people.length + (people.length === 1 ? ' user' : ' users'))),
+    el('div', { class: 'table-wrap' }, el('table', {},
+      el('thead', {}, el('tr', {}, ['Person', 'Platform', 'Plan', 'Who pays', ''].map(h => el('th', {}, h)))),
+      el('tbody', {}, people.sort((a, b) => a.name.localeCompare(b.name) || a.product.localeCompare(b.product)).map(row)))));
+}
+function row(x){
+  const st = x.state, off = DATA.mode === 'off', acts = [];
+  if (st === 'free') acts.push(el('button', { class: 'act go', type: 'button', disabled: off || !DATA.prices_ready, onclick: () => askPaid(x) }, 'Switch to paid'));
+  if (st === 'waiting') {
+    if (x.pay_url) acts.push(el('button', { class: 'act go', type: 'button', onclick: () => showLink(x, x.pay_url) }, 'Payment link'));
+    if (x.status !== 'removed') acts.push(el('button', { class: 'act', type: 'button', disabled: off, onclick: () => askPaid(x) }, 'Change who pays'));
+  }
+  if (st === 'ending' && x.status !== 'removed') acts.push(el('button', { class: 'act', type: 'button', disabled: off, onclick: () => askKeep(x) }, 'Keep paid'));
+  if (['waiting', 'paid', 'problem'].includes(st)) acts.push(el('button', { class: 'act', type: 'button', disabled: off && st !== 'waiting', onclick: () => askFree(x) }, 'Switch to free'));
+  if (x.status !== 'removed') acts.push(el('button', { class: 'act', type: 'button', onclick: () => askCompany(x) }, x.company ? 'Company' : 'Add company'));
+  const when = st === 'paid' && x.period_end ? 'Renews ' + day(x.period_end) : st === 'ending' ? 'Free from ' + day(x.ends_at) : '';
+  return el('tr', {},
+    el('td', {}, el('div', { class: 'u-name' }, x.name), el('div', { class: 'u-email' }, x.email || ''),
+      ['suspended', 'invited', 'pending', 'removed'].includes(x.status) && el('div', { class: 'sub' + (x.status === 'removed' ? ' bad' : '') }, x.status === 'removed' ? 'No longer has access' : x.status === 'invited' ? 'Has not signed in yet' : x.status[0].toUpperCase() + x.status.slice(1))),
+    el('td', { class: 'plat' }, PLATFORM[x.product]),
+    el('td', {}, el('span', { class: 'badge ' + st }, LABEL[st]), when && el('div', { class: 'sub' }, when), x.problem && el('div', { class: 'sub bad' }, x.problem)),
+    el('td', {}, st === 'free' ? '' : (x.payer_name || x.payer_email || ''), st !== 'free' && x.payer_name && el('div', { class: 'u-email' }, x.payer_email)),
+    el('td', {}, el('div', { class: 'actions' }, acts)));
+}
+
+// ---- dialogs ----
+function dialog(title, body, action, run){
+  const err = el('p', { class: 'err', role: 'alert' });
+  const ok = action && el('button', { class: 'act go', type: 'submit' }, action);
+  const f = el('form', { method: 'dialog', onsubmit: async e => {
+    e.preventDefault(); if (!ok || ok.disabled) return;
+    ok.disabled = true; err.textContent = '';
+    const problem = await run(new FormData(f));
+    if (problem) { ok.disabled = false; err.textContent = problem; }
+  } }, el('h3', {}, title), body, err, el('div', { class: 'foot' }, el('button', { class: 'act', type: 'button', onclick: () => $('dlg').close() }, action ? 'Cancel' : 'Close'), ok));
+  $('dlg').replaceChildren(f); if (!$('dlg').open) $('dlg').showModal();
+}
+const p = (...t) => el('p', {}, ...t);
+const act = async (x, action, extra) => api({ action, product: x.product, person_ref: x.person_ref, ...extra });
+function askPaid(x){
+  const same = DATA.people.concat(DATA.gone || []).find(y => y.company && y.company === x.company && y.payer_email);
+  dialog(x.name + ', ' + PLATFORM[x.product], [
+    p('$200 a month, charged to whoever you name here. You get a payment link to pass on yourself: nothing is sent, and nothing is charged until they pay.'),
+    x.state === 'waiting' && p('The earlier link stops working.'),
+    el('label', {}, 'Name of whoever pays', el('input', { name: 'payer_name', maxlength: 120, value: x.payer_name || (same && same.payer_name) || '' })),
+    el('label', {}, 'Their email', el('input', { name: 'payer_email', type: 'email', required: true, value: x.payer_email || (same && same.payer_email) || '' }))
+  ], 'Switch to paid', async f => {
+    const r = await act(x, 'set-paid', { payer_name: f.get('payer_name'), payer_email: f.get('payer_email') });
+    if (!r.ok) return r.error;
+    await load(); showLink({ ...x, payer_name: f.get('payer_name'), payer_email: f.get('payer_email') }, r.pay_url);
+  });
+}
+function showLink(x, url){
+  const box = el('input', { readonly: true, value: url, onfocus: e => e.target.select() });
+  dialog('Payment link for ' + x.name, [
+    p('For ' + (x.payer_name || x.payer_email) + ', ' + PLATFORM[x.product] + ', $200 a month. This page changes to Paid once they have paid.'), box
+  ], 'Copy link', async () => { try { await navigator.clipboard.writeText(url); $('dlg').close(); } catch (e) { box.focus(); return 'Select the link and copy it.'; } });
+}
+function askFree(x){
+  dialog('Switch ' + x.name + ' to free on ' + PLATFORM[x.product] + '?', x.state === 'waiting'
+    ? p('Nobody has paid yet. The payment link stops working.')
+    : x.state === 'problem' ? p('The subscription stops now and Stripe no longer tries to collect the unpaid month. Access does not change.')
+    : p('Stripe charges nothing more. The month already paid runs to its end' + (x.period_end ? ' (' + day(x.period_end) + ')' : '') + ', without a refund. Access does not change.'),
+  'Switch to free', async () => { const r = await act(x, 'set-free'); await load(); if (!r.ok) return r.error; $('dlg').close(); });
+}
+function askKeep(x){
+  dialog('Keep ' + x.name + ' paid?', p('The subscription renews on ' + day(x.ends_at) + ' at $200, on the same card.'), 'Keep paid',
+    async () => { const r = await act(x, 'set-paid'); await load(); if (!r.ok) return r.error; $('dlg').close(); });
+}
+function askCompany(x){
+  dialog('Company of ' + x.name, el('label', {}, 'Company', el('input', { name: 'company', maxlength: 120, value: x.company || '' })), 'Save',
+    async f => { const r = await act(x, 'set-company', { company: f.get('company') }); if (!r.ok) return r.error; $('dlg').close(); await load(); });
+}
+function makePrices(){
+  dialog('Create the live prices?', p('Stripe gets two monthly prices: Radar, one user, $200 and Campaign, one user, $200. This charges nobody.'), 'Create prices',
+    async () => { const r = await api({ action: 'create-prices' }); if (!r.ok) return r.error; $('dlg').close(); await load(); });
+}
+$('search').oninput = $('showOff').onchange = render;
+load();
+</script>
+</body>
+</html>

@@ -31,6 +31,7 @@ Configure Cloudflare Pages Production and Preview separately in the project `ger
 | EOD Worker | `RADAR_HUB_SECRET`, `RESEND_API_KEY` | Legacy Apps Script hub access and EOD delivery |
 | GitHub Actions | `CLOUDFLARE_API_TOKEN`, `CLOUDFLARE_ACCOUNT_ID`, `RADAR_HUB_SECRET`, `RESEND_API_KEY` | EOD deploy workflow credentials |
 | Supabase functions | `SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY`, optional `RESEND_API_KEY` | Backend database and report transport; configured as Edge Function secrets |
+| Supabase function `billing` | `STRIPE_SECRET_KEY`, `STRIPE_WEBHOOK_SECRET`, `BILLING_LIVE` | Paid users, see [docs/BILLING.md](docs/BILLING.md); pasted by Olivier only |
 
 Some third-party keys are also read from owner-specific Supabase `config` rows. The extension has compile-time hub/gate URLs and an existing shared ingest credential, not environment-variable substitution. That existing client credential is not a server secret and must not be treated as authentication for privileged data. Never put a Supabase service key into the extension. Botdog is optional; the hub may perform outreach with server-stored configuration even without a local extension key.
 

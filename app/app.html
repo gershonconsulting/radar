@@ -1124,13 +1124,11 @@ input:focus, select:focus{ outline:none; box-shadow:0 0 0 2px #bfdbfe; }
     </section>
 
     <section id="view-billing" class="view">
-      <div class="page-head"><h2>Billing</h2><p>Manage your Radar subscription, payment method and invoices.</p></div>
+      <div class="page-head"><h2>Billing</h2><p>Your Radar plan.</p></div>
       <div class="settings-card">
         <h2>Your plan</h2>
-        <p id="billingPlan">Radar — early access.</p>
-        <div id="planFeatures" style="margin-top:8px"></div>
-        <p style="margin-top:14px"><a id="billingLink" class="btn-save" style="display:inline-block;text-decoration:none" href="#" onclick="return openBilling(event)">Upgrade to Pro ↗</a></p>
-        <div id="billingNote" style="margin-top:10px;font-size:0.85rem;color:#64748b">Secure checkout hosted by Stripe — opens in a new tab.</div>
+        <p id="billingPlan"><strong>Free</strong> — every feature is included. There is nothing to pay.</p>
+        <p id="billingAdmin" style="margin-top:14px;display:none"><a class="btn-save" style="display:inline-block;text-decoration:none" href="/admin-billing">Plans &amp; payments of every user</a></p>
       </div>
     </section>
 
@@ -3894,46 +3892,20 @@ function bridgeCapBlock(src){
   }
   return '';
 }
-// Render the plan panel (Billing view) with live limits + upgrade incentive.
-function renderPlanPanel(){
-  const plan = currentPlan();
-  const lim = planLimits();
+// The plan panel (Billing view), from /api/billing (v1.35.0). Free unless the server says paid; a plan blocks nothing.
+async function renderPlanPanel(){
   const planEl = document.getElementById('billingPlan');
-  const featEl = document.getElementById('planFeatures');
-  if (planEl) planEl.innerHTML = plan === 'pro'
-    ? '<strong>Pro</strong> — unlimited sources, bridges and prospects.'
-    : '<strong>Free</strong> — a taste of Radar. Upgrade to Pro to remove the limits.';
-  if (!featEl) return;
-  const row = (label, free, pro) =>
-    '<tr><td style="padding:6px 12px 6px 0">' + label + '</td>' +
-    '<td style="padding:6px 18px;color:' + (plan==='free'?'#0f172a':'#94a3b8') + ';font-weight:600">' + free + '</td>' +
-    '<td style="padding:6px 0;color:' + (plan==='pro'?'#0f172a':'#94a3b8') + ';font-weight:600">' + pro + '</td></tr>';
-  featEl.innerHTML =
-    '<table style="border-collapse:collapse;font-size:0.9rem;margin-top:6px">' +
-    '<tr style="color:#64748b;font-size:0.8rem"><td></td><td style="padding:0 18px">FREE</td><td>PRO</td></tr>' +
-    row('Sources', fmtLimit(PLAN_LIMITS.free.sources), 'Unlimited') +
-    row('Bridges per source', fmtLimit(PLAN_LIMITS.free.bridgesPerSource), 'Unlimited') +
-    row('Prospects per bridge', fmtLimit(PLAN_LIMITS.free.prospectsPerBridge), 'Unlimited') +
-    '</table>' +
-    (plan === 'free'
-      ? '<p style="margin-top:12px;font-size:0.9rem;color:#0f172a">You\'re on the <strong>Free</strong> plan (' +
-        fmtLimit(lim.sources) + ' source, ' + fmtLimit(lim.bridgesPerSource) + ' bridges/source, ' +
-        fmtLimit(lim.prospectsPerBridge) + ' prospects/bridge). Go Pro to unlock the full engine.</p>'
-      : '<p style="margin-top:12px;font-size:0.9rem;color:#16a34a">✓ You\'re on <strong>Pro</strong> — no limits.</p>');
+  if (!planEl) return;
+  let b = null;
+  try { const r = await fetch('/api/billing'); b = r.ok ? await r.json() : null; } catch(e) {}
+  if (!b || !b.ok) return;
+  const day = v => { const d = new Date(v); return v && !isNaN(d) ? d.toLocaleDateString('en-US', { month:'long', day:'numeric', year:'numeric' }) : ''; };
+  if (b.plan === 'paid') planEl.innerHTML = '<strong>Paid</strong> — $' + Number(b.amount) + ' a month.' +
+    (b.ends_at ? ' Paid until ' + day(b.ends_at) + ', then free.' : b.period_end ? ' Renews on ' + day(b.period_end) + '.' : '');
+  if (b.admin) document.getElementById('billingAdmin').style.display = '';
 }
 
 // ===== Billing / Referrals / Feedback =====
-// Stripe hosted payment link (public checkout URL — no API keys involved).
-const STRIPE_BILLING_URL = 'https://buy.stripe.com/6oU7sNedVfrR4Az9Z09R600';
-function openBilling(ev){
-  ev.preventDefault();
-  if (!STRIPE_BILLING_URL) {
-    document.getElementById('billingNote').innerHTML = '<strong>Billing isn’t connected yet.</strong> The Stripe portal link hasn’t been added — once it is, this button opens your subscription, payment method and invoices.';
-    return false;
-  }
-  window.open(STRIPE_BILLING_URL, '_blank', 'noopener');
-  return false;
-}
 // Referral link keyed to the signed-in user so joins can be credited.
 function buildRefLink(){
   const who = (window.__ME && (window.__ME.user && (window.__ME.user.sub || window.__ME.user.email))) || '';
