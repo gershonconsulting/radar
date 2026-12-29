@@ -34,7 +34,22 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+      # The Worker has never been deployed: GitHub has no RADAR_HUB_SECRET / RESEND_API_KEY, and every
+      # main push failed here and emailed a failure. Until both are set, skip with a notice instead.
+      - name: Check the Worker's secrets exist
+        id: secrets
+        env:
+          RADAR_HUB_SECRET: ${{ secrets.RADAR_HUB_SECRET }}
+          RESEND_API_KEY: ${{ secrets.RESEND_API_KEY }}
+        run: |
+          if [ -z "$RADAR_HUB_SECRET" ] || [ -z "$RESEND_API_KEY" ]; then
+            echo "::notice::Radar EOD Worker not deployed: RADAR_HUB_SECRET or RESEND_API_KEY is not set in GitHub secrets."
+            echo "ready=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "ready=true" >> "$GITHUB_OUTPUT"
+          fi
       - name: Deploy Worker and set its secrets
+        if: steps.secrets.outputs.ready == 'true'
         uses: cloudflare/wrangler-action@v3
         with:
           apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
