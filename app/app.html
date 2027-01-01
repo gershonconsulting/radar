@@ -11,6 +11,7 @@
 <meta name="theme-color" content="#E01000" />
 <title>Radar by Gershon.AI — Dashboard</title>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.min.js"></script>
+<script src="/ga-dash.js?v=1.0.0" data-tile=".stats>.stat,.hc-kpi,.pe-kpi,.icp-kpis>div" data-value=".num,.n,b"></script>
 <style>
 :root{
   --primary:#d11200; --accent:#FE1B04; --bg:#f8fafc; --ink:#1e293b; --muted:#64748b;
@@ -904,7 +905,7 @@ input:focus, select:focus{ outline:none; box-shadow:0 0 0 2px #bfdbfe; }
         <div class="stat" title="Level 1 bridges that produced at least one prospect in the last 30 days"><div class="num" id="bsWorking">–</div><div class="label">Level 1 bridges working</div><div class="sub" id="bsWorkingSub">prospects in the last 30 days</div></div>
         <div class="stat" title="Level 1 bridges with no prospect in the last 30 days"><div class="num" id="bsIdle">–</div><div class="label">Level 1 bridges idle</div><div class="sub">no prospect in 30 days</div></div>
         <div class="stat clk" onclick="showView('invitations')" title="Bridges that are 2nd / 3rd degree: skipped until they accept an invitation. Click for the invitations."><div class="num" id="bsNotConn">–</div><div class="label">Not connected yet</div><div class="sub" id="bsNotConnSub">2nd / 3rd degree</div></div>
-        <div class="stat clk" onclick="showView('invitations')" title="Invitations to connect sent to bridges, and how many accepted. Click for details."><div class="num" id="bsInvRate">–</div><div class="label">Invitations accepted</div><div class="sub" id="bsInvSub">– invited</div></div>
+        <div class="stat clk" data-ga-target="30" onclick="showView('invitations')" title="Invitations to connect sent to bridges, and how many accepted. Click for details."><div class="num" id="bsInvRate">–</div><div class="label">Invitations accepted</div><div class="sub" id="bsInvSub">– invited</div></div>
       </div>
       <div class="timeline-rail" id="collectionsBody"><div class="empty">No collections yet</div></div>
     </section>
@@ -915,7 +916,7 @@ input:focus, select:focus{ outline:none; box-shadow:0 0 0 2px #bfdbfe; }
       <div class="stats">
         <div class="stat" title="Distinct bridges that received an invitation to connect"><div class="num" id="ivInvited">–</div><div class="label">Bridges invited</div><div class="sub" id="ivInvitedSub">–</div></div>
         <div class="stat" title="Invited bridges that accepted (now 1st-degree)"><div class="num" id="ivAccepted">–</div><div class="label">Accepted</div><div class="sub" id="ivAcceptedSub">–</div></div>
-        <div class="stat" title="Accepted ÷ invited"><div class="num" id="ivRate">–</div><div class="label">Acceptance rate</div><div class="sub">accepted ÷ invited</div></div>
+        <div class="stat" data-ga-target="30" title="Accepted ÷ invited"><div class="num" id="ivRate">–</div><div class="label">Acceptance rate</div><div class="sub">accepted ÷ invited</div></div>
         <div class="stat" title="Invited, no answer yet"><div class="num" id="ivPending">–</div><div class="label">Still pending</div><div class="sub">invited, no answer yet</div></div>
         <div class="stat" title="2nd-degree bridges not invited yet (from the extension's last run)"><div class="num" id="ivWaiting">–</div><div class="label">Waiting to be invited</div><div class="sub" id="ivWaitingSub">2nd-degree bridges</div></div>
         <div class="stat" title="Invitations switched on for this account (Settings)"><div class="num" id="ivMode" style="font-size:1.4rem">–</div><div class="label">Invitations</div><div class="sub" id="ivModeSub">–</div></div>
